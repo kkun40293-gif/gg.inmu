@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello from Render</title>
+  <meta name="description" content="GitHub + Render で自動デプロイされる静的サイト">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <p class="tag">GitHub → Render</p>
+    <h1>Hello, <span>Render</span>.</h1>
+    <p class="lead">このサイトはGitHubへのpushをきっかけに、Renderが自動でビルドして公開しています。</p>
+
+    <section class="card">
+      <h2>いまの東京</h2>
+      <p id="clock" class="clock">--:--:--</p>
+      <p id="date" class="date"></p>
+    </section>
+
+    <section class="card">
+      <h2>クリックカウンター</h2>
+      <button id="btn" type="button">押す</button>
+      <p class="count">回数: <strong id="count">0</strong></p>
+    </section>
+
+    <footer>Built with plain HTML / CSS / JS — no build step.</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
