@@ -1,0 +1,121 @@
+<title>Workbench</title>
+<meta name="claude:search" content="開発者向けのダークなテスト用ポートフォリオページ。自己紹介、サンプルのプロジェクト一覧、ビルド状況風のログ表示がある。ミニマルな等幅フォント基調で、ライト/ダークの両テーマに対応。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: single left-aligned column; name and a terminal-style status block lead, project rows follow as a ruled list. */
+:root {
+  --bg: #0d1117;
+  --surface: #141b24;
+  --fg: #dfe6ee;
+  --muted: #8b98a8;
+  --line: #243040;
+  --accent: #5ec4b6;
+  --ok: #6fcf8e;
+  --font-display: "Space Grotesk", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-body: "Inter", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f5f7f9; --surface: #ffffff; --fg: #18222d; --muted: #5a6877;
+    --line: #d5dde5; --accent: #0b7d71; --ok: #1d7a43; color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f5f7f9; --surface: #ffffff; --fg: #18222d; --muted: #5a6877;
+  --line: #d5dde5; --accent: #0b7d71; --ok: #1d7a43; color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.7;
+  padding-block: 2.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 42rem; margin: 0 auto; display: flex; flex-direction: column; gap: 3rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.eyebrow { font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 700 clamp(2.25rem, 9vw, 3.5rem)/1.05 var(--font-display); letter-spacing: -0.02em; margin: 0.75rem 0 1rem; text-wrap: balance; }
+h2 { font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 1rem; }
+.lead { color: var(--muted); max-width: 36rem; margin: 0; }
+
+.term { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+.term pre { margin: 0; padding: 1rem 1.125rem; font: 400 0.8125rem/1.75 var(--font-mono); min-width: 0; }
+.term .p { color: var(--accent); }
+.term .ok { color: var(--ok); }
+.term .m { color: var(--muted); }
+
+.projects { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.projects li { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; padding: 1.125rem 0; border-bottom: 1px solid var(--line); }
+.projects h3 { font: 500 1.0625rem/1.4 var(--font-display); margin: 0; }
+.projects p { grid-column: 1; margin: 0; color: var(--muted); font-size: 0.9375rem; min-width: 0; }
+.tag { grid-row: 1; grid-column: 2; align-self: start; font: 400 0.75rem/1.6 var(--font-mono); color: var(--muted); white-space: nowrap; }
+
+.stack { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 0; list-style: none; }
+.stack li { font: 400 0.8125rem/1 var(--font-mono); padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 4px; }
+
+footer { font: 400 0.75rem/1.7 var(--font-mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 1rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .cursor { animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+}
+</style>
+
+<main lang="ja">
+  <header>
+    <div class="eyebrow">テストサイト / サンプル内容</div>
+    <h1>Workbench</h1>
+    <p class="lead">ゲームのリバースエンジニアリングとツール開発の作業メモを置く場所です。ここの文章とプロジェクトは動作確認用の仮データです。</p>
+  </header>
+
+  <section aria-labelledby="status">
+    <h2 id="status">ステータス</h2>
+    <div class="term">
+<pre><span class="p">$</span> deploy --target artifact
+<span class="ok">✔</span> ページを生成
+<span class="ok">✔</span> ホスティング先: Claude Artifact
+<span class="ok">✔</span> 公開範囲: 自分のみ(共有は後から選べる)
+<span class="m">ready</span> <span class="p cursor">▌</span></pre>
+    </div>
+  </section>
+
+  <section aria-labelledby="work">
+    <h2 id="work">プロジェクト(サンプル)</h2>
+    <ul class="projects">
+      <li>
+        <h3>Save Editor</h3><span class="tag">ツール</span>
+        <p>セーブデータを読み込んで項目を編集し、書き戻すデスクトップツール。</p>
+      </li>
+      <li>
+        <h3>In-game Overlay</h3><span class="tag">オーバーレイ</span>
+        <p>ゲーム画面の上に情報を重ねて表示する軽量オーバーレイ。</p>
+      </li>
+      <li>
+        <h3>Memory Notes</h3><span class="tag">メモ</span>
+        <p>解析で分かったデータ構造や、調べ方の手順をまとめたノート。</p>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="tools">
+    <h2 id="tools">使っているもの</h2>
+    <ul class="stack">
+      <li>C++20</li><li>MSVC</li><li>x64</li><li>Windows 11</li><li>デバッガ</li><li>逆アセンブラ</li>
+    </ul>
+  </section>
+
+  <footer>
+    このページはテスト用です。内容はすべて仮のもので、実際のプロジェクトや成果物ではありません。
+  </footer>
+</main>
