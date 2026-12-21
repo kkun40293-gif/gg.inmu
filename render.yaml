@@ -4,3 +4,11 @@ services:
     runtime: static
     buildCommand: test -s public/index.html
     staticPublishPath: ./public
+  - type: web
+    name: follow-lab-profiles
+    runtime: node
+    plan: free
+    branch: follow-simulator
+    buildCommand: node --check server.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /
