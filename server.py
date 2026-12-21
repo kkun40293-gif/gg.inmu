@@ -20,6 +20,8 @@ class Handler(BaseHTTPRequestHandler):
             if type(data.get('code')) is not int:
                 return self.reply(502)
         except HTTPError as err:
+            if err.code == 429:
+                self.retry_after = err.headers.get('Retry-After', '60')
             err.close()
             return self.reply(err.code if err.code in (400,404,429) else 502)
         except (OSError, ValueError, KeyError, TypeError):
@@ -31,6 +33,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
+        if status == 429:
+            self.send_header('Retry-After', self.retry_after)
         self.end_headers()
         self.wfile.write(body)
 

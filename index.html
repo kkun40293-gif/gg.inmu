@@ -66,53 +66,81 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 const $=s=>document.querySelector(s),msg=$('#msg'),go=$('#go'),list=$('ul')
 const letters='abcdefghijklmnopqrstuvwxyz',digits='0123456789'
 const pick=s=>s[Math.floor(Math.random()*s.length)]
-let busy=false,stop=false
+const shown=new Set()
+let active=null, resumeAt=0
 function generate(){
  const [length,mode]=$('input[name=format]:checked').value
  const alphabet=mode==='L'?letters:mode==='N'?digits:letters+digits
- const names=new Set()
- while(names.size<10){
- const name=Array.from({length:Number(length)},()=>pick(alphabet)).join('')
- if(mode==='C'&&(!/[a-z]/.test(name)||!/[0-9]/.test(name)))continue
- names.add(name)
+ while(true){
+  const name=Array.from({length:Number(length)},()=>pick(alphabet)).join('')
+  if(mode!=='C'||(/[a-z]/.test(name)&&/[0-9]/.test(name)))return name
  }
- return [...names]
 }
-$('form').onsubmit=async e=>{
- e.preventDefault()
- if(busy){stop=true;go.textContent='停止中';return}
- const names=generate()
- busy=true;stop=false;$('fieldset').disabled=true;go.textContent='停止'
- let done=0
- for(const name of names){
- if(stop)break
- msg.textContent='検索中　'+(done+1)+' / '+names.length
- try{
- const r=await fetch('/api/'+name)
- if(r.status===429){
- const seconds=Number(r.headers.get('Retry-After'))||60
- go.disabled=true
- msg.textContent='アクセス制限のため待機中です。'
- setTimeout(()=>{go.disabled=false;msg.textContent=''},seconds*1000)
- break
- }
- if(!r.ok)throw Error()
- const {code}=await r.json()
- done++
- if(code===0){
+function show(name){
+ if(shown.has(name))return
+ shown.add(name)
  const row=document.createElement('li'),status=document.createElement('span')
  row.append(name,status);list.prepend(row)
  status.textContent='空きあり';status.className='free'
  const copy=document.createElement('button');copy.textContent='コピー'
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(name);copy.textContent='コピー済み'}catch{window.prompt('この名前をコピーしてください',name)}}
  row.append(copy);$('article').hidden=false
- msg.textContent=name+' が使える候補です。登録時に再確認してください。';break
+}
+function pause(ms,signal){
+ return new Promise(resolve=>{
+  function finish(){
+   clearTimeout(timer)
+   signal.removeEventListener('abort',finish)
+   resolve()
+  }
+  const timer=setTimeout(finish,ms)
+  signal.addEventListener('abort',finish)
+  if(signal.aborted)finish()
+ })
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ if(active){active.abort();return}
+ active=new AbortController()
+ const {signal}=active
+ $('fieldset').disabled=true
+ go.textContent='停止'
+ let done=0,delay=2000
+ try{
+  while(!signal.aborted){
+   if(Date.now()<resumeAt){
+    msg.textContent='アクセス制限のため待機中です。自動で再開します。'
+    await pause(Math.min(resumeAt-Date.now(),60000),signal)
+    continue
+   }
+   msg.textContent='検索中　'+done+'件確認済み'
+   const name=generate()
+   try{
+    const r=await fetch('/api/'+name,{signal})
+    if(r.status===429){
+     const retry=r.headers.get('Retry-After')
+     resumeAt=Math.max(Date.now()+60000,Number(retry)?Date.now()+Number(retry)*1000:Date.parse(retry)||0)
+     continue
+    }
+    if(!r.ok)throw Error()
+    const {code}=await r.json()
+    if(signal.aborted)break
+    done++
+    if(code===0)show(name)
+    delay=2000
+    await pause(300,signal)
+   }catch{
+    if(signal.aborted)break
+    msg.textContent='通信の再開を待っています。'
+    await pause(delay,signal)
+    delay=Math.min(delay*2,60000)
+   }
+  }
+ }finally{
+  active=null
+  msg.textContent='停止しました。'+done+'件確認済み'
+  go.textContent='開始'
+  $('fieldset').disabled=false
  }
- if(done===names.length)msg.textContent='検索完了'
- else if(!stop)await new Promise(resolve=>setTimeout(resolve,300))
- }catch{msg.textContent='検索を中断しました。';break}
- }
- if(stop)msg.textContent='停止しました。'
- busy=false;go.textContent='開始';$('fieldset').disabled=false
 }
 </script></html>
