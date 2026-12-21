@@ -64,9 +64,10 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 </div><p>L ＝ 英字のみ　 C ＝ 英字と数字の混合　 N ＝ 数字のみ</p>
 <label class="adj">隣接<select id="adj">
 <option value="">指定なし</option>
-<option value="repeat">同じ文字（aa・77）</option>
-<option value="keys">キーの左右（qw・43）</option>
-<option value="order">連番（ab・12）</option>
+<option value="2">2隣接</option>
+<option value="3">3隣接</option>
+<option value="4">4隣接</option>
+<option value="5">5隣接</option>
 </select></label></fieldset>
 <div class="speed">
 <div class="ends" style="align-items:center"><label for="interval">検索間隔</label><span><input id="seconds" aria-label="検索間隔（秒）" type="number" inputmode="decimal" min="0.001" max="1.5" step="0.001" value="0.300"> 秒</span></div>
@@ -107,28 +108,34 @@ $('#seconds').onchange=()=>{
 }
 const shown=new Set()
 let active=null, resumeAt=0
-function adjacentPairs(alphabet,kind){
- if(!kind)return []
- if(kind==='repeat')return [...alphabet].map(c=>c+c)
- const rows=kind==='keys'?['qwertyuiop','asdfghjkl','zxcvbnm','1234567890']:[letters,digits]
- const pairs=[]
- for(const row of rows){
-  if(!alphabet.includes(row[0]))continue
-  for(let i=1;i<row.length;i++){
-   pairs.push(row[i-1]+row[i])
-   if(kind==='keys')pairs.push(row[i]+row[i-1])
-  }
+const adj=$('#adj')
+function updateRuns(){
+ const [size,mode]=$('input[name=format]:checked').value
+ const max=Number(size)-(mode==='C'?1:0)
+ const prefix={L:'agh',C:'7ag',N:'123'}[mode]
+ for(const option of adj.options){
+  const n=Number(option.value)
+  if(!n)continue
+  option.disabled=n>max
+  const example=(mode==='L'&&n===2?'aga':prefix).slice(0,size-n)+(mode==='N'?'8':n===2?'s':'d').repeat(n)
+  option.textContent=n+'隣接'+(option.disabled?'':'（'+example+'）')
  }
- return pairs
+ if(Number(adj.value)>max)adj.value=''
 }
+$('.grid').onchange=updateRuns
+updateRuns()
 function generate(){
  const [length,mode]=$('input[name=format]:checked').value
  const alphabet=mode==='L'?letters:mode==='N'?digits:letters+digits
- const pairs=adjacentPairs(alphabet,$('#adj').value)
+ const run=Number(adj.value)
  while(true){
   const chars=Array.from({length:Number(length)},()=>pick(alphabet))
-  if(pairs.length)chars.splice(Math.floor(Math.random()*(chars.length-1)),2,...pick(pairs))
+  if(run){
+   const start=Math.floor(Math.random()*(chars.length-run+1))
+   chars.fill(chars[start],start,start+run)
+  }
   const name=chars.join('')
+  if(run&&chars.some(c=>name.includes(c.repeat(run+1))))continue
   if(mode!=='C'||(/[a-z]/.test(name)&&/[0-9]/.test(name)))return name
  }
 }
@@ -157,6 +164,7 @@ function pause(ms,signal){
 $('form').onsubmit=async e=>{
  e.preventDefault()
  if(active){active.abort();return}
+ updateRuns()
  active=new AbortController()
  const {signal}=active
  $('fieldset').disabled=true
