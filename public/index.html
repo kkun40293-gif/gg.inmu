@@ -22,13 +22,22 @@ output{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
 aside{border-top:1px solid #343d59;padding-top:18px}
 progress{width:100%;accent-color:#76ebcc;height:13px;margin:8px 0 12px}
 footer{overflow-wrap:anywhere}
+
+#lookup{background:#76ebcc;margin-top:0}
+#profile{overflow-wrap:anywhere;line-height:1.8;margin-bottom:16px}
+#profile a{color:#bdb1ff;display:block}
+button:disabled{opacity:.65;cursor:wait}
+h2{font-size:16px;border-top:1px solid #343d59;padding-top:18px}
 </style>
 <main>
-<header><strong><i></i>Follow Lab</strong><small>● ローカル実行</small></header>
+<header><strong><i></i>Follow Lab</strong><small>公開情報 / 模擬テスト</small></header>
 <h1>フォローシミュレーター</h1>
-<p>RobloxのユーザーIDを使った模擬テストです。入力内容はブラウザ内だけで処理し、実際のアカウント作成やフォローは行いません。</p>
+<p>「公開情報を取得」を押すと、IDをサーバー経由でRobloxに送信します。模擬テストはブラウザ内で動作し、実際のアカウント作成やフォローは行いません。</p>
 <form>
 <label>対象ユーザーID<input id="target" required inputmode="numeric" pattern="[1-9][0-9]{0,19}" title="先頭が0以外の半角数字を20桁以内で入力してください" placeholder="例 123456789"></label>
+<button type="button" id="lookup">公開情報を取得</button>
+<div id="profile" role="status"></div>
+<h2>模擬テスト</h2>
 <section>
 <label>模擬アカウント数<input id="count" type="number" min="1" max="10000" required value="100"></label>
 <label>実行間隔<select id="delay"><option value="100">0.1 秒</option><option value="500">0.5 秒</option><option value="1000" selected>1 秒</option><option value="2000">2 秒</option></select></label>
@@ -66,7 +75,50 @@ function reset(){
   get('latest').textContent = '開始すると最新の模擬フォローが表示されます。';
   draw();
 }
-form.onreset = () => queueMicrotask(reset);
+const profile = get('profile'), lookup = get('lookup');
+let request;
+function clearProfile(){
+  request?.abort();
+  profile.replaceChildren();
+  lookup.disabled=false;
+}
+target.oninput=clearProfile;
+target.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault(); lookup.click();}
+};
+lookup.onclick=async()=>{
+  const id=target.value;
+  if(!target.disabled && !target.reportValidity()) return;
+  clearProfile();
+  request=new AbortController();
+  const current=request;
+  lookup.disabled=true;
+  profile.textContent='取得中… 初回はサーバーの起動に約1分かかる場合があります。';
+  const timeout=setTimeout(()=>current.abort(),90000);
+  try{
+    const r=await fetch('https://follow-lab-profiles.onrender.com/profile/'+id,
+      {signal:current.signal,referrerPolicy:'no-referrer'});
+    if(!r.ok) throw r.status;
+    const user=await r.json();
+    if(current.signal.aborted) return;
+    const link=document.createElement('a');
+    link.href='https://www.roblox.com/users/'+id+'/profile';
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.textContent=user.displayName+' (@'+user.name+') ↗';
+    const total=Number.isSafeInteger(user.followers)?user.followers.toLocaleString('ja-JP')+' 人':'取得できませんでした';
+    profile.replaceChildren(link,'Robloxのフォロワー数　'+total);
+  }catch(e){
+    if(current===request && lookup.disabled) profile.textContent=
+      [400,404].includes(e)?'ユーザーIDを確認してください。':
+      e===429?'アクセスが集中しています。しばらくしてから再試行してください。':
+      '公開情報を取得できませんでした。時間をおいて再試行してください。';
+  }finally{
+    clearTimeout(timeout);
+    if(current===request) lookup.disabled=false;
+  }
+};
+form.onreset = () => {clearProfile();queueMicrotask(reset);};
 form.oninput = reset;
 form.onsubmit = event => {
   event.preventDefault();
