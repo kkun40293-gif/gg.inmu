@@ -9,7 +9,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/':
             return self.reply(200, Path(__file__).with_name('index.html').read_bytes(), 'text/html')
-        if not re.fullmatch(r'/api/[a-zA-Z][a-zA-Z0-9_]{1,3}[a-zA-Z0-9]', self.path):
+        if not re.fullmatch(r'/api/[a-zA-Z0-9][a-zA-Z0-9_]{1,3}[a-zA-Z0-9]', self.path):
             return self.reply(400)
         uid = self.path[5:]
         try:
