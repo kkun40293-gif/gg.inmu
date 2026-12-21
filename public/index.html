@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Follow Lab | フォローシミュレーター</title>
+<title>Follow Lab | アカウント作成＆フォロー</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at top,#263052,transparent 65%),#0c101d;color:#f5f6ff;font:15px system-ui;min-height:100vh;padding:6vh 16px}
@@ -28,16 +28,22 @@ footer{overflow-wrap:anywhere}
 #profile a{color:#bdb1ff;display:block}
 button:disabled{opacity:.65;cursor:wait}
 h2{font-size:16px;border-top:1px solid #343d59;padding-top:18px}
+.action,#profile a{display:block;text-align:center;border-radius:10px;padding:12px;margin:12px 0;color:#19142c;background:#aa95ff;font-weight:bold;text-decoration:none}
+summary{cursor:pointer;padding:16px 0;border-top:1px solid #384360}
 </style>
 <main>
-<header><strong><i></i>Follow Lab</strong><small>公開情報 / 模擬テスト</small></header>
-<h1>フォローシミュレーター</h1>
-<p>「公開情報を取得」を押すと、IDをサーバー経由でRobloxに送信します。模擬テストはブラウザ内で動作し、実際のアカウント作成やフォローは行いません。</p>
+<header><strong><i></i>Follow Lab</strong><small>手動ガイド</small></header>
+<h1>アカウント作成＆フォロー</h1>
+<p>登録とフォローはRoblox公式サイトで手動で行います。登録済みの方は手順2から始めてください。</p>
 <form>
+<b>1　アカウントを作成</b>
+<a class="action" href="https://www.roblox.com/" target="_blank" rel="noopener noreferrer">Roblox公式サイトで新規登録 ↗</a>
+<h2>2　フォローする相手を確認</h2>
+<p>「公開情報を取得」を押すと、IDをサーバー経由でRobloxに送信します。</p>
 <label>対象ユーザーID<input id="target" required inputmode="numeric" pattern="[1-9][0-9]{0,19}" title="先頭が0以外の半角数字を20桁以内で入力してください" placeholder="例 123456789"></label>
 <button type="button" id="lookup">公開情報を取得</button>
 <div id="profile" role="status"></div>
-<h2>模擬テスト</h2>
+<details><summary>模擬テスト（実際のフォローには影響しません）</summary>
 <section>
 <label>模擬アカウント数<input id="count" type="number" min="1" max="10000" required value="100"></label>
 <label>実行間隔<select id="delay"><option value="100">0.1 秒</option><option value="500">0.5 秒</option><option value="1000" selected>1 秒</option><option value="2000">2 秒</option></select></label>
@@ -48,7 +54,7 @@ h2{font-size:16px;border-top:1px solid #343d59;padding-top:18px}
 <progress aria-label="進捗" value="0" max="100"></progress>
 <footer id="latest">開始すると最新の模擬フォローが表示されます。</footer>
 </aside>
-</form>
+</details></form>
 </main>
 <script>
 const get = id => document.getElementById(id);
@@ -107,7 +113,9 @@ lookup.onclick=async()=>{
     link.rel='noopener noreferrer';
     link.textContent=user.displayName+' (@'+user.name+') ↗';
     const total=Number.isSafeInteger(user.followers)?user.followers.toLocaleString('ja-JP')+' 人':'取得できませんでした';
-    profile.replaceChildren(link,'Robloxのフォロワー数　'+total);
+    const name=link.textContent.slice(0,-2);
+    link.textContent='プロフィールを開く ↗';
+    profile.replaceChildren(name,document.createElement('br'),'Robloxのフォロワー数　'+total,link,'公式プロフィールで「フォロー」を選んでください。');
   }catch(e){
     if(current===request && lookup.disabled) profile.textContent=
       [400,404].includes(e)?'ユーザーIDを確認してください。':
