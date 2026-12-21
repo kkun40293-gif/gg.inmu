@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>フォローシミュレーター | Block ID</title>
+<style>
+*{box-sizing:border-box}
+body{background:radial-gradient(ellipse at top,#e1e8ff,transparent 65%),#f4f7fc;color:#182449;font:15px system-ui,sans-serif;margin:0}
+main{width:min(92%,860px);margin:6vh auto}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{font:bold 21px Arial}small{font:13px system-ui;color:#536284}
+header small,#state{color:#175e55;background:#d4f8eb;border-radius:25px;padding:6px 14px;font-weight:600}
+h1{font-size:clamp(22px,5vw,34px);margin:35px 0 8px}
+p{line-height:1.8;color:#536284;margin:0 0 24px}
+.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:18px}
+form,section{background:white;padding:clamp(18px,3vw,30px);border:1px solid #dde3f4;border-radius:22px;box-shadow:0 14px 36px #2b478609;min-width:0}
+label{display:block;font-weight:650;margin-bottom:18px}
+input,button{font:inherit;border-radius:12px;width:100%;height:48px}
+input{margin-top:7px;border:1px solid #cad6eb;padding:0 14px;font-size:16px;background:#f8faff;color:inherit;accent-color:#3c56ee}
+input[type=range]{height:28px;margin:6px 0 0;padding:0}
+button{border:0;cursor:pointer;font-weight:bold;background:#eaf0ff;color:#3449bd}
+button:disabled{opacity:.5;cursor:default}
+#start{background:#3856ee;color:white}
+#clear{height:34px;margin-top:10px;background:none;color:#667493}
+.stats{display:grid;grid-template-columns:1fr 1fr;background:linear-gradient(125deg,#152964,#384feb);color:white;padding:19px;border-radius:16px;font-size:13px;margin:20px 0}
+strong{display:block;font-size:30px;font-variant-numeric:tabular-nums}
+progress{width:100%;accent-color:#3856ee;height:14px}
+h2{font-size:16px;margin:0}
+section{grid-column:1/-1}
+ul{list-style:none;padding:0;max-height:260px;overflow:auto;margin:12px 0 0}
+li{padding:12px 0;border-top:1px solid #edf0fa;overflow-wrap:anywhere;color:#126553;font-size:14px}
+ul:empty:after{content:'開始すると、ここに仮想フォローの履歴が表示されます。';color:#667493;font-size:14px}
+#target{overflow-wrap:anywhere;margin-top:14px}
+@media(max-width:680px){.grid{grid-template-columns:1fr}main{margin:24px auto}h1{margin-top:22px}}
+</style>
+<main>
+<header>Block ID <small>シミュレーション専用</small></header>
+<h1>フォローシミュレーター</h1>
+<p>架空のアカウントで動きを試せます。Robloxには接続せず、実際のアカウントやフォロワーは増えません。</p>
+<div class="grid">
+<form autocomplete="off">
+<label>仮想の対象ID<input id="who" inputmode="numeric" value="123456789" pattern="[0-9]{1,20}" maxlength="20" required></label>
+<label>仮想アカウント数（1〜1000）<input id="amount" type="number" min="1" max="1000" value="100" required></label>
+<label><span class="row">実行間隔 <output id="speed">0.5秒</output></span><input type="range" id="delay" min="1" max="30" value="5"></label>
+<div class="row"><button id="start">開始</button><button type="button" id="pause" disabled>停止</button></div>
+<button id="clear" type="button">リセット</button>
+</form>
+<section style="grid-column:auto">
+<div class="row"><h2>実行状況</h2><small id="state" role="status">待機中</small></div>
+<p id="target">対象IDを設定して開始してください。</p>
+<div class="stats"><div>仮想アカウント<strong id="created">0</strong></div><div>仮想フォロー成功<strong id="followed">0</strong></div></div>
+<div class="row"><b id="count">0 / 100</b><b id="percent">0%</b></div>
+<progress aria-label="進捗" max="100" value="0"></progress>
+</section>
+<section><div class="row"><h2>シミュレーション履歴</h2><small>新しい順</small></div><ul></ul></section>
+</div></main>
+<script>
+const $=s=>document.querySelector(s)
+const start=$('#start'),pause=$('#pause'),amount=$('#amount'),who=$('#who'),delay=$('#delay'),log=$('ul')
+let timer=null,done=0,total=100
+function draw(){
+ $('#created').textContent=$('#followed').textContent=done
+ $('#count').textContent=done+' / '+total
+ $('#percent').textContent=Math.floor(100*done/total)+'%'
+ $('progress').value=100*done/total
+}
+function stop(label){
+ clearTimeout(timer)
+ timer=null
+ pause.disabled=true
+ start.disabled=false
+ start.textContent=done===total?'もう一度':done?'再開':'開始'
+ who.disabled=amount.disabled=done>0&&done<total
+ $('#state').textContent=label
+}
+function schedule(){timer=setTimeout(tick,Number(delay.value)*100)}
+function tick(){
+ done++
+ const li=document.createElement('li')
+ li.textContent='✓ demo_'+String(done).padStart(3,'0')+' → '+who.value+'　仮想フォロー成功'
+ log.prepend(li)
+ draw()
+ if(done===total)stop('完了')
+ else schedule()
+}
+function reset(){
+ done=0
+ total=amount.validity.valid?Number(amount.value):100
+ log.replaceChildren()
+ $('#target').textContent='対象IDを設定して開始してください。'
+ stop('待機中')
+ draw()
+}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ if(timer!==null)return
+ if(done===total)reset()
+ total=Number(amount.value)
+ start.disabled=who.disabled=amount.disabled=true
+ pause.disabled=false
+ $('#state').textContent='実行中'
+ $('#target').textContent='仮想の対象ID　'+who.value
+ schedule()
+}
+pause.onclick=()=>stop('一時停止')
+$('#clear').onclick=reset
+amount.oninput=who.oninput=reset
+delay.oninput=()=>{
+ $('#speed').textContent=(delay.value/10).toFixed(1)+'秒'
+ if(timer!==null){clearTimeout(timer);schedule()}
+}
+reset()
+delay.oninput()
+</script></html>
