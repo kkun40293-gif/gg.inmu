@@ -42,6 +42,8 @@ legend{font-weight:bold;padding:0}
 .ends{font-size:13px;color:#526084}
 #interval{width:100%;height:36px;padding:0;margin:0;accent-color:#3356f5;cursor:pointer}
 #seconds{width:104px;height:40px;padding:0 6px;text-align:center;color:#3356f5;font-variant-numeric:tabular-nums}
+.adj{display:flex;align-items:center;gap:12px;margin:16px 0 0}
+#adj{flex:1;min-width:0;padding:11px 8px;border-radius:10px;border:1px solid #ccd6ed;background:#f5f8ff;color:#152044;font:normal 16px system-ui}
 fieldset p{font-size:13px;color:#526084}
 li{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e5eafb;font: bold 19px monospace}
 li span{font:14px system-ui;color:#687492}
@@ -59,7 +61,13 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 <label><input type="radio" name="format" value="3L"><span>3L</span></label>
 <label><input type="radio" name="format" value="3C"><span>3C</span></label>
 <label><input type="radio" name="format" value="3N"><span>3N</span></label>
-</div><p>L ＝ 英字のみ　 C ＝ 英字と数字の混合　 N ＝ 数字のみ</p></fieldset>
+</div><p>L ＝ 英字のみ　 C ＝ 英字と数字の混合　 N ＝ 数字のみ</p>
+<label class="adj">隣接<select id="adj">
+<option value="">指定なし</option>
+<option value="repeat">同じ文字（aa・77）</option>
+<option value="keys">キーの左右（qw・43）</option>
+<option value="order">連番（ab・12）</option>
+</select></label></fieldset>
 <div class="speed">
 <div class="ends" style="align-items:center"><label for="interval">検索間隔</label><span><input id="seconds" aria-label="検索間隔（秒）" type="number" inputmode="decimal" min="0.001" max="1.5" step="0.001" value="0.300"> 秒</span></div>
 <input id="interval" type="range" min="0.001" max="1.5" step="0.001" value="0.3">
@@ -99,11 +107,28 @@ $('#seconds').onchange=()=>{
 }
 const shown=new Set()
 let active=null, resumeAt=0
+function adjacentPairs(alphabet,kind){
+ if(!kind)return []
+ if(kind==='repeat')return [...alphabet].map(c=>c+c)
+ const rows=kind==='keys'?['qwertyuiop','asdfghjkl','zxcvbnm','1234567890']:[letters,digits]
+ const pairs=[]
+ for(const row of rows){
+  if(!alphabet.includes(row[0]))continue
+  for(let i=1;i<row.length;i++){
+   pairs.push(row[i-1]+row[i])
+   if(kind==='keys')pairs.push(row[i]+row[i-1])
+  }
+ }
+ return pairs
+}
 function generate(){
  const [length,mode]=$('input[name=format]:checked').value
  const alphabet=mode==='L'?letters:mode==='N'?digits:letters+digits
+ const pairs=adjacentPairs(alphabet,$('#adj').value)
  while(true){
-  const name=Array.from({length:Number(length)},()=>pick(alphabet)).join('')
+  const chars=Array.from({length:Number(length)},()=>pick(alphabet))
+  if(pairs.length)chars.splice(Math.floor(Math.random()*(chars.length-1)),2,...pick(pairs))
+  const name=chars.join('')
   if(mode!=='C'||(/[a-z]/.test(name)&&/[0-9]/.test(name)))return name
  }
 }
