@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block ID | Roblox 短いユーザー名を探す</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152044;font:16px system-ui,sans-serif;background:radial-gradient(#ced9f4 1px,transparent 1.3px) center/23px 23px,#f3f7ff;min-height:100vh}
+header,footer,main{width:min(92%,850px);margin:auto}header,footer,form,.brand{display:flex;align-items:center;justify-content:space-between}header{padding:29px 0 0;font-size:13px;color:#596687}.brand{font:bold 24px Arial;letter-spacing:-1px;color:#14224c;gap:11px}.brand i{width:26px;height:26px;border:9px solid #395bfa;transform:rotate(14deg)}
+main{margin-top:clamp(40px,10vh,110px);background:white;border-radius:28px;border:1px solid #d6dff5;box-shadow:0 20px 50px #29457814;overflow:hidden}
+section{padding:clamp(22px,5vw,50px)}.hero{position:relative;isolation:isolate;background:linear-gradient(115deg,#142866,#355afb);color:white}
+svg{position:absolute;right:1%;top:3%;width:32%;height:94%;z-index:-1}
+small{font:bold 12px monospace;letter-spacing:2px;color:#adffde}h1{font-size:clamp(23px,4vw,40px);letter-spacing:-.04em;margin:12px 0}p{margin:0;line-height:1.8;font-size:15px}.hero p{color:#e1ebff}
+label{font-weight:bold;display:block;margin-bottom:12px}form{gap:12px}input,button{font:inherit;border-radius:13px;height:60px}input{min-width:0;flex:1;border:1px solid #cdd7ee;background:#f8faff;padding:0 17px;outline-color:#355afb}button{border:0;color:white;background:#3356f5;font-weight:bold;padding:0 26px;cursor:pointer}button:hover{filter:brightness(.91)}button:disabled{opacity:.65}aside{margin-top:18px;font-size:14px;color:#617096}aside button{font:inherit;color:#2b51de;background:#eef3ff;padding:0 12px;height:32px;margin-left:8px}
+article{margin-top:26px;padding-top:22px;border-top:1px solid #dae3fa;overflow-wrap:anywhere}h2{margin:0}a{color:#274cea}#msg:not(:empty){margin-top:18px;color:#a43547}#bio{white-space:pre-wrap;margin:15px 0}footer{font-size:12px;color:#617096;padding:20px 6px;gap:12px}
+@media(max-width:680px){form{flex-direction:column;align-items:stretch}input{flex:auto;font-size:16px;padding:0 10px}svg{width:85px;height:85px;right:8px;top:6px}.hero h1{margin-top:36px}.hero p{font-size:13px}footer{flex-wrap:wrap}}
+</style>
+<header><div class="brand"><i></i>Block ID</div>Roblox 非公式ツール</header>
+<main>
+<section class="hero">
+<svg viewBox="0 0 240 200" aria-hidden="true">
+<defs><g id="box"><path fill="#d7e7ff" d="M0 40 70 0 140 40 70 80Z"/><path fill="#8cb5ff" d="M0 40 70 80V160L0 120Z"/><path fill="#5480fc" d="M70 80 140 40V120L70 160Z"/><g fill="#132969" transform="matrix(1 .57 0 1 0 40)"><rect x="17" y="20" width="7" height="14" rx="3"/><rect x="46" y="20" width="7" height="14" rx="3"/><path d="M14 41Q35 73 56 41" fill="none" stroke="#132969" stroke-width="5" stroke-linecap="round"/></g></g></defs>
+<use href="#box" transform="translate(43 10) rotate(-9 70 80)"/>
+<use href="#box" transform="translate(188 131) scale(.31)"/>
+<path fill="#a1ffdc" d="M20 90l5 15 15 5-15 5-5 15-5-15-15-5 15-5ZM206 14l4 11 11 4-11 4-4 11-4-11-11-4 11-4Z"/></svg>
+<small>ROBLOX / NAME FINDER</small>
+<h1>短いユーザー名を探す</h1>
+<p>3〜5文字の候補を作って、Robloxで空きをチェック。</p>
+</section>
+<section>
+<style>
+select{height:48px;border:1px solid #ccd6ed;border-radius:10px;background:white;padding:0 10px;font:inherit;color:inherit}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 18px}
+.tools input{height:48px;width:130px;min-width:120px}
+li{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e5eafb;font: bold 19px monospace}
+li span{font:14px system-ui;color:#687492}
+li button{height:34px;font-size:14px;padding:0 12px}
+ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-radius:6px}
+#msg:not(:empty){color:#42558a}aside{line-height:1.8}
+</style>
+<label for="len">候補の条件</label>
+<div class="tools"><select id="len"><option value="3">3文字</option><option value="4">4文字</option><option value="5" selected>5文字</option></select>
+<select id="kind" aria-label="文字の種類"><option>英数字</option><option>英字のみ</option><option>英数字と _</option></select>
+<input id="prefix" placeholder="先頭の文字（任意）" aria-label="先頭の文字" maxlength="4"></div>
+<form><button id="go">候補を作って空きを探す</button><input id="manual" placeholder="指定して確認" aria-label="確認したい名前" maxlength="20"><button id="check">確認</button></form>
+<aside>3〜4文字は空きが少ないため、まずは5文字がおすすめです。<br>登録可否は成人の生年月日を例に確認します。実際の登録条件により結果が変わる場合があります。</aside>
+<p id="msg" role="status"></p>
+<ul></ul>
+<article hidden><a href="https://www.roblox.com/" target="_blank" rel="noopener">Robloxで登録する ↗</a></article>
+</section></main>
+<footer><span>Roblox 登録用API</span><span>ログイン不要</span></footer>
+<script>
+const $=s=>document.querySelector(s),msg=$('#msg'),go=$('#go'),list=$('ul')
+const letters='abcdefghijklmnopqrstuvwxyz',digits='0123456789'
+const pick=s=>s[Math.floor(Math.random()*s.length)]
+let busy=false,stop=false
+function generate(){
+ const n=Number($('#len').value),mode=$('#kind').selectedIndex
+ const prefix=$('#prefix').value.trim().toLowerCase()
+ if(prefix.length>=n||prefix&&!/^[a-z][a-z0-9]*$/.test(prefix)||mode===1&&/\d/.test(prefix)||mode===2&&prefix.length>=n-1)return []
+ const names=new Set()
+ for(let i=0;i<100&&names.size<10;i++){
+ let name=prefix||pick(letters)
+ if(mode===2)name+='_'
+ while(name.length<n)name+=pick(letters+(mode===1?'':digits))
+ names.add(name)
+ }
+ return [...names]
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ if(busy){stop=true;go.textContent='停止中';return}
+ const single=e.submitter===$('#check')||document.activeElement===$('#manual')&&e.submitter!==go
+ const names=single?[$('#manual').value.trim()]:generate()
+ if(!names.length||!names.every(x=>/^[a-z][a-z0-9_]{1,3}[a-z0-9]$/i.test(x)&&x.split('_').length<=2)){
+ msg.textContent='先頭は英字にし、文字数と条件を確認してください。_ は途中に1つ使えます。';return}
+ busy=true;stop=false;$('#check').disabled=true;go.textContent='停止'
+ let done=0
+ for(const name of names){
+ if(stop)break
+ msg.textContent='確認中　'+(done+1)+' / '+names.length+'　'+name
+ const row=document.createElement('li'),status=document.createElement('span')
+ row.append(name,status);list.prepend(row);status.textContent='確認中'
+ try{
+ const r=await fetch('/api/'+name)
+ if(!r.ok)throw Error(r.status===429?'アクセス制限中です。しばらく待ってください。':'通信に失敗しました。時間をおいて再確認してください。')
+ const {code}=await r.json()
+ done++
+ if(code===0){
+ status.textContent='空きあり';status.className='free'
+ const copy=document.createElement('button');copy.textContent='コピー'
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(name);copy.textContent='コピー済み'}catch{$('#manual').value=name;$('#manual').select()}}
+ row.append(copy);$('article').hidden=false
+ msg.textContent=name+' が使える候補です。登録時に再確認してください。';break
+ }
+ status.textContent=code===1?'使用中':'利用不可'
+ if(done===names.length)msg.textContent=single?name+' は'+status.textContent+'です。':done+'件確認しました。別の候補を試してください。'
+ else if(!stop)await new Promise(resolve=>setTimeout(resolve,1600))
+ }catch(err){status.textContent='未確認';msg.textContent=err.message;break}
+ }
+ if(stop)msg.textContent='停止しました。'
+ busy=false;go.textContent='候補を作って空きを探す';$('#check').disabled=false
+}
+$('#manual').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#check').click()}}
+</script></html>
