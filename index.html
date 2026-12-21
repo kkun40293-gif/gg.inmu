@@ -14,7 +14,7 @@ label{font-weight:bold;display:block;margin-bottom:12px}form{gap:12px}input,butt
 article{margin-top:26px;padding-top:22px;border-top:1px solid #dae3fa;overflow-wrap:anywhere}h2{margin:0}a{color:#274cea}#msg:not(:empty){margin-top:18px;color:#a43547}#bio{white-space:pre-wrap;margin:15px 0}footer{font-size:12px;color:#617096;padding:20px 6px;gap:12px}
 @media(max-width:680px){form{flex-direction:column;align-items:stretch}input{flex:auto;font-size:16px;padding:0 10px}svg{width:85px;height:85px;right:8px;top:6px}.hero h1{margin-top:36px}.hero p{font-size:13px}footer{flex-wrap:wrap}}
 </style>
-<header><div class="brand"><i></i>Block ID</div>Roblox 非公式ツール</header>
+<header><div class="brand"><i></i>Block ID</div><a id="switch" href="/discord">Discord版へ →</a></header>
 <main>
 <section class="hero">
 <svg viewBox="0 0 240 200" aria-hidden="true">
@@ -73,6 +73,8 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 <option value="3">3隣接</option>
 <option value="4">4隣接</option>
 <option value="5">5隣接</option>
+<option value="xxxyy">xxxyy（aaabb）</option>
+<option value="xxyyy">xxyyy（aabbb）</option>
 </select></label></fieldset>
 <div class="speed">
 <div class="ends" style="align-items:center"><label for="interval">検索間隔</label><span><input id="seconds" aria-label="検索間隔（秒）" type="number" inputmode="decimal" min="0.001" max="1.5" step="0.001" value="0.300"> 秒</span></div>
@@ -156,19 +158,30 @@ function updateRuns(){
  const max=Number(size)-(mode==='C'?1:0)
  const prefix={L:'agh',C:'7ag',N:'123'}[mode]
  for(const option of adj.options){
+  if(option.value.includes('x')){
+   option.disabled=size!=='5'
+   const example=option.value.replaceAll('x',mode==='N'?'7':'a').replaceAll('y',mode==='L'?'b':'2')
+   option.textContent=option.value+'（'+example+'）'
+   continue
+  }
   const n=Number(option.value)
   if(!n)continue
   option.disabled=n>max
   const example=(mode==='L'&&n===2?'aga':prefix).slice(0,size-n)+(mode==='N'?'8':n===2?'s':'d').repeat(n)
   option.textContent=n+'隣接'+(option.disabled?'':'（'+example+'）')
  }
- if(Number(adj.value)>max)adj.value=''
+ if(Number(adj.value)>max||(size!=='5'&&adj.value.includes('x')))adj.value=''
 }
 $('.grid').onchange=updateRuns
 updateRuns()
 function generate(){
  const [length,mode]=$('input[name=format]:checked').value
  const alphabet=mode==='L'?letters:mode==='N'?digits:letters+digits
+ if(adj.value.includes('x')){
+  const x=pick(alphabet)
+  const y=pick(mode==='C'?(letters.includes(x)?digits:letters):alphabet.replace(x,''))
+  return Array.from(adj.value,c=>c==='x'?x:y).join('')
+ }
  const run=Number(adj.value)
  while(true){
   const chars=Array.from({length:Number(length)},()=>pick(alphabet))
@@ -203,8 +216,43 @@ function pause(ms,signal){
   if(signal.aborted)finish()
  })
 }
+const discord=location.pathname.split('/')[1]==='discord'
+if(discord){
+ document.title='Block ID | Discord ユーザー名候補'
+ $('#switch').href='/'
+ $('#switch').textContent='Roblox版へ →'
+ $('.hero small').textContent='DISCORD / NAME IDEAS'
+ $('.hero h1').textContent='Discordの名前候補'
+ $('.hero p').textContent='3〜5文字のユーザー名を作成。空き状況は未確認です。'
+ $('.speed').hidden=$('details').hidden=true
+ $('aside').textContent='候補をコピーし、Discordのアカウント設定でユーザー名の空きを確認してください。'
+ $('footer span').textContent='ブラウザ内で生成'
+ $('article a').href='https://discord.com/app'
+ $('article a').textContent='Discordを開く ↗'
+ $('article').hidden=false
+ go.textContent='候補を作る'
+ adj.value='xxxyy'
+}
+function suggest(){
+ const names=new Set()
+ for(let i=0;i<250&&names.size<10;i++)names.add(generate())
+ list.replaceChildren()
+ for(const name of names){
+  const row=document.createElement('li')
+  const copy=document.createElement('button')
+  copy.textContent='コピー'
+  copy.onclick=async()=>{
+   try{await navigator.clipboard.writeText(name);copy.textContent='コピー済み'}
+   catch{window.prompt('この名前をコピーしてください',name)}
+  }
+  row.append(name,copy)
+  list.append(row)
+ }
+ msg.textContent=names.size+'件の候補（空き未確認）'
+}
 $('form').onsubmit=async e=>{
  e.preventDefault()
+ if(discord){updateRuns();suggest();return}
  if(active){active.abort();return}
  if(hook.value.trim()&&!webhookURL()){
   $('details').open=true

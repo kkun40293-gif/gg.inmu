@@ -9,7 +9,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] in ("/simulator", "/simulator/"):
             return self.reply(200, Path(__file__).with_name("simulator.html").read_bytes(), "text/html")
-        if self.path == '/':
+        if self.path.split('?')[0] in ('/', '/discord', '/discord/'):
             return self.reply(200, Path(__file__).with_name('index.html').read_bytes(), 'text/html')
         if not re.fullmatch(r'/api/[a-zA-Z0-9][a-zA-Z0-9_]{1,3}[a-zA-Z0-9]', self.path):
             return self.reply(400)
