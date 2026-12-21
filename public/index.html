@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Follow Lab | フォローシミュレーター</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#263052,transparent 65%),#0c101d;color:#f5f6ff;font:15px system-ui;min-height:100vh;padding:6vh 16px}
+main{max-width:550px;margin:auto}
+header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+strong{font:800 21px system-ui;letter-spacing:-.6px}
+i{display:inline-block;width:19px;height:19px;border:6px solid #a994ff;transform:rotate(20deg);margin-right:10px}
+small{color:#76ebcc;background:#16373a;padding:6px 12px;border-radius:25px}
+h1{font-size:clamp(21px,5vw,29px);margin:36px 0 8px}
+p,footer{color:#adb6d1;font-size:13px;line-height:1.8}
+form{background:#191f33;border:1px solid #343d59;border-radius:22px;padding:clamp(16px,5vw,28px);margin-top:24px;box-shadow:0 24px 60px #06081566}
+label{display:block;flex:1;min-width:0;font-size:14px;color:#dbe1f7}
+input,select,button{width:100%;border-radius:10px;padding:13px;font:inherit;font-size:16px;color:inherit;border:1px solid #384360;background:#101628;margin:8px 0 18px}
+button{cursor:pointer;background:#aa95ff;color:#19142c;font-weight:bold;border:0;flex:2}
+button[type=reset]{background:#303951;color:white;flex:1;font-size:14px}
+output{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
+aside{border-top:1px solid #343d59;padding-top:18px}
+progress{width:100%;accent-color:#76ebcc;height:13px;margin:8px 0 12px}
+footer{overflow-wrap:anywhere}
+</style>
+<main>
+<header><strong><i></i>Follow Lab</strong><small>● ローカル実行</small></header>
+<h1>フォローシミュレーター</h1>
+<p>RobloxのユーザーIDを使った模擬テストです。入力内容はブラウザ内だけで処理し、実際のアカウント作成やフォローは行いません。</p>
+<form>
+<label>対象ユーザーID<input id="target" required inputmode="numeric" pattern="[1-9][0-9]{0,19}" title="先頭が0以外の半角数字を20桁以内で入力してください" placeholder="例 123456789"></label>
+<section>
+<label>模擬アカウント数<input id="count" type="number" min="1" max="10000" required value="100"></label>
+<label>実行間隔<select id="delay"><option value="100">0.1 秒</option><option value="500">0.5 秒</option><option value="1000" selected>1 秒</option><option value="2000">2 秒</option></select></label>
+</section>
+<section><button id="run">開始</button><button type="reset">リセット</button></section>
+<aside>
+<section><span id="state" role="status">待機中</span><output id="total">0 / 100</output></section>
+<progress aria-label="進捗" value="0" max="100"></progress>
+<footer id="latest">開始すると最新の模擬フォローが表示されます。</footer>
+</aside>
+</form>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const form = document.querySelector('form');
+const bar = document.querySelector('progress');
+const target = get('target'), count = get('count'), delay = get('delay');
+const records = new Map();
+let timer = null;
+function draw(){
+  bar.max = Number(count.value) || 1;
+  bar.value = records.size;
+  get('total').textContent = records.size + ' / ' + bar.max;
+}
+function stop(message){
+  clearInterval(timer);
+  timer = null;
+  get('state').textContent = message;
+  get('run').textContent = records.size ? '再実行' : '開始';
+  target.disabled = count.disabled = delay.disabled = false;
+}
+function reset(){
+  records.clear();
+  stop('待機中');
+  get('latest').textContent = '開始すると最新の模擬フォローが表示されます。';
+  draw();
+}
+form.onreset = () => queueMicrotask(reset);
+form.oninput = reset;
+form.onsubmit = event => {
+  event.preventDefault();
+  if(timer !== null) return stop('停止しました');
+  reset();
+  target.disabled = count.disabled = delay.disabled = true;
+  get('state').textContent = '実行中';
+  get('run').textContent = '停止';
+  function tick(){
+    const name = 'TestUser_' + (records.size + 1);
+    records.set(name, target.value);
+    get('latest').textContent = name + ' → ID ' + target.value;
+    draw();
+    if(records.size >= bar.max) stop('完了');
+  }
+  timer = setInterval(tick, Number(delay.value));
+  tick();
+};
+</script>
+</html>
