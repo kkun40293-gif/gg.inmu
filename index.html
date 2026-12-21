@@ -125,7 +125,7 @@ function webhookURL(){
  const match=hook.value.trim().match(/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/(\d{15,22})\/([A-Za-z0-9._-]{30,200})\/?$/)
  return match?'https://discord.com/api/webhooks/'+match[1]+'/'+match[2]+'?wait=true':''
 }
-hook.oninput=()=>{notice.textContent=hook.value.trim()?(webhookURL()?'空きが見つかると自動通知します。':'DiscordのWebhook URLを確認してください。'):'通知オフ'}
+hook.oninput=()=>{notice.textContent=hook.value.trim()?(webhookURL()?(discord?'生成した候補をまとめて送信します。':'空きが見つかると自動通知します。'):'DiscordのWebhook URLを確認してください。'):'通知オフ'}
 let pendingNotice=Promise.resolve()
 function sendNotice(content){
  const url=webhookURL()
@@ -148,7 +148,7 @@ async function deliverNotice(content,url){
 }
 testHook.onclick=()=>{
  if(!webhookURL()){notice.textContent='DiscordのWebhook URLを入力してください。';hook.focus();return}
- return sendNotice('Block ID ｜ 空き通知のテストです。')
+ return sendNotice('Block ID ｜ Webhookのテストです。')
 }
 const shown=new Set()
 let active=null, resumeAt=0
@@ -224,7 +224,9 @@ if(discord){
  $('.hero small').textContent='DISCORD / NAME IDEAS'
  $('.hero h1').textContent='Discordの名前候補'
  $('.hero p').textContent='3〜5文字のユーザー名を作成。空き状況は未確認です。'
- $('.speed').hidden=$('details').hidden=true
+ $('.speed').hidden=true
+ $('summary').textContent='Discord Webhook（任意）'
+ $('details p').textContent='URLを入力すると「候補を作る」を押すたびに、空き未確認の候補を1通にまとめて送ります。URLは保存しません。'
  $('aside').textContent='候補をコピーし、Discordのアカウント設定でユーザー名の空きを確認してください。'
  $('footer span').textContent='ブラウザ内で生成'
  $('article a').href='https://discord.com/app'
@@ -249,10 +251,10 @@ function suggest(){
   list.append(row)
  }
  msg.textContent=names.size+'件の候補（空き未確認）'
+ return [...names]
 }
 $('form').onsubmit=async e=>{
  e.preventDefault()
- if(discord){updateRuns();suggest();return}
  if(active){active.abort();return}
  if(hook.value.trim()&&!webhookURL()){
   $('details').open=true
@@ -261,6 +263,18 @@ $('form').onsubmit=async e=>{
   return
  }
  updateRuns()
+ if(discord){
+  if(go.disabled)return
+  const names=suggest()
+  if(webhookURL()){
+   go.disabled=true
+   $('details').open=true
+   try{
+    await sendNotice('Discord ユーザー名候補（空き未確認）\n'+names.join('\n'))
+   }finally{go.disabled=false}
+  }
+  return
+ }
  active=new AbortController()
  const {signal}=active
  $('fieldset').disabled=true
