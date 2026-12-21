@@ -86,25 +86,31 @@ $('form').onsubmit=async e=>{
  let done=0
  for(const name of names){
  if(stop)break
- msg.textContent='確認中　'+(done+1)+' / '+names.length+'　'+name
- const row=document.createElement('li'),status=document.createElement('span')
- row.append(name,status);list.prepend(row);status.textContent='確認中'
+ msg.textContent='検索中　'+(done+1)+' / '+names.length
  try{
  const r=await fetch('/api/'+name)
- if(!r.ok)throw Error(r.status===429?'アクセス制限中です。しばらく待ってください。':'通信に失敗しました。時間をおいて再確認してください。')
+ if(r.status===429){
+ const seconds=Number(r.headers.get('Retry-After'))||60
+ go.disabled=true
+ msg.textContent='アクセス制限のため待機中です。'
+ setTimeout(()=>{go.disabled=false;msg.textContent=''},seconds*1000)
+ break
+ }
+ if(!r.ok)throw Error()
  const {code}=await r.json()
  done++
  if(code===0){
+ const row=document.createElement('li'),status=document.createElement('span')
+ row.append(name,status);list.prepend(row)
  status.textContent='空きあり';status.className='free'
  const copy=document.createElement('button');copy.textContent='コピー'
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(name);copy.textContent='コピー済み'}catch{window.prompt('この名前をコピーしてください',name)}}
  row.append(copy);$('article').hidden=false
  msg.textContent=name+' が使える候補です。登録時に再確認してください。';break
  }
- status.textContent=code===1?'使用中':'利用不可'
- if(done===names.length)msg.textContent=done+'件確認しました。別の候補を試してください。'
- else if(!stop)await new Promise(resolve=>setTimeout(resolve,1600))
- }catch(err){status.textContent='未確認';msg.textContent=err.message;break}
+ if(done===names.length)msg.textContent='検索完了'
+ else if(!stop)await new Promise(resolve=>setTimeout(resolve,300))
+ }catch{msg.textContent='検索を中断しました。';break}
  }
  if(stop)msg.textContent='停止しました。'
  busy=false;go.textContent='開始';$('fieldset').disabled=false
