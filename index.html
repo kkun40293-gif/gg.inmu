@@ -41,7 +41,7 @@ legend{font-weight:bold;padding:0}
 .speed label,.ends{display:flex;justify-content:space-between;margin:0}
 .ends{font-size:13px;color:#526084}
 #interval{width:100%;height:36px;padding:0;margin:0;accent-color:#3356f5;cursor:pointer}
-#seconds{color:#3356f5;font-variant-numeric:tabular-nums}
+#seconds{width:104px;height:40px;padding:0 6px;text-align:center;color:#3356f5;font-variant-numeric:tabular-nums}
 fieldset p{font-size:13px;color:#526084}
 li{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e5eafb;font: bold 19px monospace}
 li span{font:14px system-ui;color:#687492}
@@ -61,9 +61,9 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 <label><input type="radio" name="format" value="3N"><span>3N</span></label>
 </div><p>L ＝ 英字のみ　 C ＝ 英字と数字の混合　 N ＝ 数字のみ</p></fieldset>
 <div class="speed">
-<label for="interval">検索間隔 <output id="seconds" for="interval">0.3秒</output></label>
-<input id="interval" type="range" min="0.3" max="5" step="0.1" value="0.3">
-<div class="ends"><span>速い（0.3秒）</span><span>遅い（5秒）</span></div>
+<div class="ends" style="align-items:center"><label for="interval">検索間隔</label><span><input id="seconds" aria-label="検索間隔（秒）" type="number" inputmode="decimal" min="0.001" max="1.5" step="0.001" value="0.300"> 秒</span></div>
+<input id="interval" type="range" min="0.001" max="1.5" step="0.001" value="0.3">
+<div class="ends"><span>速い（0.001秒）</span><span>遅い（1.5秒）</span></div>
 </div>
 <form><button id="go" style="width:100%">開始</button></form>
 <aside>3〜4文字は空きが少ないため、まずは5文字がおすすめです。<br>登録可否は成人の生年月日を例に確認します。実際の登録条件により結果が変わる場合があります。</aside>
@@ -79,17 +79,23 @@ const pick=s=>s[Math.floor(Math.random()*s.length)]
 const interval=$('#interval')
 try{
  const saved=Number(localStorage.getItem('intervalSeconds'))
- if(saved>=0.3&&saved<=5)interval.value=saved
+ if(Number.isFinite(saved)&&saved>=0.001)interval.value=Math.min(saved,1.5)
 }catch{}
 function displayInterval(){
- const label=Number(interval.value).toFixed(1)+'秒'
- $('#seconds').textContent=label
- interval.setAttribute('aria-valuetext',label)
+ const label=Number(interval.value).toFixed(3)
+ $('#seconds').value=label
+ interval.setAttribute('aria-valuetext',label+'秒')
 }
 displayInterval()
 interval.oninput=displayInterval
 interval.onchange=()=>{
  try{localStorage.setItem('intervalSeconds',interval.value)}catch{}
+}
+$('#seconds').onchange=()=>{
+ const value=$('#seconds').valueAsNumber
+ if(Number.isFinite(value))interval.value=Math.max(1,Math.min(1500,Math.round(value*1000)))/1000
+ displayInterval()
+ interval.onchange()
 }
 const shown=new Set()
 let active=null, resumeAt=0
