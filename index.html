@@ -55,7 +55,7 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 <label><input type="radio" name="format" value="3C"><span>3C</span></label>
 <label><input type="radio" name="format" value="3N"><span>3N</span></label>
 </div><p>L ＝ 英字のみ　 C ＝ 英字と数字の混合　 N ＝ 数字のみ</p></fieldset>
-<form><button id="go">候補を作って空きを探す</button><input id="manual" placeholder="指定して確認" aria-label="確認したい名前" maxlength="20"><button id="check">確認</button></form>
+<form><button id="go" style="width:100%">開始</button></form>
 <aside>3〜4文字は空きが少ないため、まずは5文字がおすすめです。<br>登録可否は成人の生年月日を例に確認します。実際の登録条件により結果が変わる場合があります。</aside>
 <p id="msg" role="status"></p>
 <ul></ul>
@@ -81,11 +81,8 @@ function generate(){
 $('form').onsubmit=async e=>{
  e.preventDefault()
  if(busy){stop=true;go.textContent='停止中';return}
- const single=e.submitter===$('#check')||document.activeElement===$('#manual')&&e.submitter!==go
- const names=single?[$('#manual').value.trim()]:generate()
- if(!names.length||!names.every(x=>/^[a-z0-9][a-z0-9_]{1,3}[a-z0-9]$/i.test(x)&&x.split('_').length<=2)){
- msg.textContent='英数字3〜5文字で入力してください。_ は途中に1つ使えます。';return}
- busy=true;stop=false;$('fieldset').disabled=$('#check').disabled=true;go.textContent='停止'
+ const names=generate()
+ busy=true;stop=false;$('fieldset').disabled=true;go.textContent='停止'
  let done=0
  for(const name of names){
  if(stop)break
@@ -100,17 +97,16 @@ $('form').onsubmit=async e=>{
  if(code===0){
  status.textContent='空きあり';status.className='free'
  const copy=document.createElement('button');copy.textContent='コピー'
- copy.onclick=async()=>{try{await navigator.clipboard.writeText(name);copy.textContent='コピー済み'}catch{$('#manual').value=name;$('#manual').select()}}
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(name);copy.textContent='コピー済み'}catch{window.prompt('この名前をコピーしてください',name)}}
  row.append(copy);$('article').hidden=false
  msg.textContent=name+' が使える候補です。登録時に再確認してください。';break
  }
  status.textContent=code===1?'使用中':'利用不可'
- if(done===names.length)msg.textContent=single?name+' は'+status.textContent+'です。':done+'件確認しました。別の候補を試してください。'
+ if(done===names.length)msg.textContent=done+'件確認しました。別の候補を試してください。'
  else if(!stop)await new Promise(resolve=>setTimeout(resolve,1600))
  }catch(err){status.textContent='未確認';msg.textContent=err.message;break}
  }
  if(stop)msg.textContent='停止しました。'
- busy=false;go.textContent='候補を作って空きを探す';$('fieldset').disabled=$('#check').disabled=false
+ busy=false;go.textContent='開始';$('fieldset').disabled=false
 }
-$('#manual').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#check').click()}}
 </script></html>
