@@ -37,6 +37,11 @@ legend{font-weight:bold;padding:0}
 .grid input:checked+span{color:white;background:#3356f5;border-color:#3356f5}
 .grid input:focus-visible+span{outline:3px solid #132969}
 .grid input:disabled{cursor:wait}
+details{margin:0 0 18px;border:1px solid #ccd6ed;border-radius:12px;padding:14px}
+summary{cursor:pointer;font-weight:650}
+#hook{width:100%;height:44px;margin:12px 0;font-size:16px}
+#testHook{height:38px;font-size:14px;padding:0 14px}
+details p{font-size:13px;color:#526084;margin-top:8px}
 .speed{margin-bottom:20px}
 .speed label,.ends{display:flex;justify-content:space-between;margin:0}
 .ends{font-size:13px;color:#526084}
@@ -74,6 +79,13 @@ ul{padding:0;margin:0}.free{color:#087559;background:#edfff6;padding:6px;border-
 <input id="interval" type="range" min="0.001" max="1.5" step="0.001" value="0.3">
 <div class="ends"><span>速い（0.001秒）</span><span>遅い（1.5秒）</span></div>
 </div>
+<details>
+<summary>Discord 空き通知（任意）</summary>
+<p>Webhook URLを入力すると、新しく見つかった名前をDiscordに直接送ります。URLはこのページを開いている間だけ使用します。</p>
+<input id="hook" type="password" aria-label="Discord Webhook URL" placeholder="Discord Webhook URL" autocomplete="off" spellcheck="false">
+<button id="testHook" type="button">テスト送信</button>
+<p id="notice" role="status">通知オフ</p>
+</details>
 <form><button id="go" style="width:100%">開始</button></form>
 <aside>3〜4文字は空きが少ないため、まずは5文字がおすすめです。<br>登録可否は成人の生年月日を例に確認します。実際の登録条件により結果が変わる場合があります。</aside>
 <p id="msg" role="status"></p>
@@ -105,6 +117,36 @@ $('#seconds').onchange=()=>{
  if(Number.isFinite(value))interval.value=Math.max(1,Math.min(1500,Math.round(value*1000)))/1000
  displayInterval()
  interval.onchange()
+}
+const hook=$('#hook'),notice=$('#notice'),testHook=$('#testHook')
+function webhookURL(){
+ const match=hook.value.trim().match(/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/(\d{15,22})\/([A-Za-z0-9._-]{30,200})\/?$/)
+ return match?'https://discord.com/api/webhooks/'+match[1]+'/'+match[2]+'?wait=true':''
+}
+hook.oninput=()=>{notice.textContent=hook.value.trim()?(webhookURL()?'空きが見つかると自動通知します。':'DiscordのWebhook URLを確認してください。'):'通知オフ'}
+let pendingNotice=Promise.resolve()
+function sendNotice(content){
+ const url=webhookURL()
+ pendingNotice=pendingNotice.then(()=>deliverNotice(content,url))
+ return pendingNotice
+}
+async function deliverNotice(content,url){
+ if(!url)return
+ testHook.disabled=true
+ hook.disabled=true
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),10000)
+ try{
+  notice.textContent='Discordへ送信中…'
+  const response=await fetch(url,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({content,allowed_mentions:{parse:[]}}),signal:controller.signal})
+  notice.textContent=response.ok?'Discordに送信しました。':response.status===429?'Discordの送信制限で通知できませんでした。':'送信できませんでした。URLと権限を確認してください。'
+ }catch{notice.textContent='Discordへの送信を確認できませんでした。'}
+ finally{clearTimeout(timeout);hook.disabled=testHook.disabled=false}
+}
+testHook.onclick=()=>{
+ if(!webhookURL()){notice.textContent='DiscordのWebhook URLを入力してください。';hook.focus();return}
+ return sendNotice('Block ID ｜ 空き通知のテストです。')
 }
 const shown=new Set()
 let active=null, resumeAt=0
@@ -164,6 +206,12 @@ function pause(ms,signal){
 $('form').onsubmit=async e=>{
  e.preventDefault()
  if(active){active.abort();return}
+ if(hook.value.trim()&&!webhookURL()){
+  $('details').open=true
+  notice.textContent='URLを修正するか、空欄にしてください。'
+  hook.focus()
+  return
+ }
  updateRuns()
  active=new AbortController()
  const {signal}=active
@@ -190,7 +238,10 @@ $('form').onsubmit=async e=>{
     const {code}=await r.json()
     if(signal.aborted)break
     done++
-    if(code===0)show(name)
+    if(code===0&&!shown.has(name)){
+     show(name)
+     if(webhookURL())await sendNotice('Roblox ｜ 空きあり：'+name+'（'+$('input[name=format]:checked').value+'）')
+    }
     delay=2000
     await pause(Math.round(Number(interval.value)*1000),signal)
    }catch{
