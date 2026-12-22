@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c0e10">
+  <meta name="description" content="Robloxで使える4〜5文字のユーザー名を探します。自動検索と個別チェックに対応。">
+  <title>FiveScan | Roblox ID チェッカー</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1-1.5 2M12 16.5h.01"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4Q6 2.5 7.7 3.4L21 11q1.5 1 0 2L7.7 20.6Q6 21.5 6 20Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+<symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3M3 12h18"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2.2"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/></symbol>
+<symbol id="ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="m5.4 5.4 13.2 13.2"/></symbol>
+<symbol id="hit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="m7.7 12.3 2.9 2.9 5.7-6"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15.5 5v-.5A1.5 1.5 0 0 0 14 3H5a2 2 0 0 0-2 2v9a1.5 1.5 0 0 0 1.5 1.5H5"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1.3 13q.2 2 2.2 2h7q2 0 2.2-2L19 6m-9 4v7m4-7v7"/></symbol>
+<symbol id="inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l2 3h4l2-3h5"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M20.7 11a8.6 8.6 0 1 0-2.5 7.2M21 4v7h-7"/></symbol>
+</svg>
+<header><div class="wrap nav">
+  <div class="brand"><img src="/icon.svg" width="36" height="32" alt="">FiveScan</div>
+  <button id="how" class="plain"><svg><use href="#help"/></svg>使い方</button>
+</div></header>
+<main class="wrap">
+  <div class="title">
+    <div><h1>Roblox <em>ID</em> チェッカー</h1>
+      <p>4〜5文字のユーザー名の空きを自動で探します。</p></div>
+    <button id="single" class="sub"><svg><use href="#search"/></svg>個別チェック</button>
+  </div>
+  <section class="console" aria-label="自動検索">
+    <div class="settings">
+      <div class="types">
+        <div class="caption"><span id="typeTitle">検索タイプ</span><small id="typeHint">英字5文字</small></div>
+        <div role="group" aria-labelledby="typeTitle" id="modes">
+          <button data-mode="5l" aria-pressed="true">5L</button><button data-mode="5c" aria-pressed="false">5C</button><button data-mode="4l" aria-pressed="false">4L</button><button data-mode="4c" aria-pressed="false">4C</button>
+        </div>
+      </div>
+      <div>
+        <label class="caption" for="adjacent">同じ文字の隣接</label>
+        <div class="select"><select id="adjacent">
+          <option value="0">指定なし</option><option value="2">2隣接（aa）</option><option value="3">3隣接（aaa）</option><option value="4">4隣接（aaaa）</option><option value="5">5隣接（aaaaa）</option>
+        </select></div>
+      </div>
+      <div class="speed">
+        <div class="caption"><label for="rate">検索速度</label><small>件 / 秒</small></div>
+        <div class="slider"><input type="range" id="rate" min="1" max="50" value="10"><input type="number" id="number" inputmode="numeric" min="1" max="50" value="10" aria-label="1秒あたりの目標件数"></div>
+      </div>
+    </div>
+    <div class="screen" id="screen" data-mode="idle">
+      <div class="marks" aria-hidden="true"></div>
+      <div class="status"><i></i><span id="state" role="status">待機中</span></div>
+      <div class="board">
+        <div class="wave" aria-hidden="true"></div>
+        <div class="tiles" id="tiles" aria-hidden="true"><b>r</b><b>e</b><b>a</b><b>d</b><b>y</b></div>
+        <div class="wave right" aria-hidden="true"></div>
+      </div>
+      <button id="start" class="primary"><svg><use href="#play"/></svg><span>検索を開始</span></button>
+      <div id="notice" hidden role="status"></div>
+    </div>
+    <dl class="stats">
+      <div><dt><svg><use href="#scan"/></svg>確認済み</dt><dd id="checked">0</dd></div>
+      <div><dt><svg><use href="#lock"/></svg>使用中</dt><dd id="taken">0</dd></div>
+      <div><dt><svg><use href="#ban"/></svg>使用不可</dt><dd id="invalid">0</dd></div>
+      <div><dt><svg><use href="#hit"/></svg>空きあり</dt><dd id="available">0</dd></div>
+    </dl>
+  </section>
+  <section class="results">
+    <div class="row heading">
+      <h2>空きリスト <span id="count">0</span></h2>
+      <div id="actions" class="row" hidden>
+        <button class="plain" id="copyAll"><svg><use href="#copy"/></svg>一括コピー</button>
+        <button class="plain square" id="clear" aria-label="空きリストを消去"><svg><use href="#trash"/></svg></button>
+      </div>
+    </div>
+    <div id="empty"><svg><use href="#inbox"/></svg><p>空きが見つかると、ここに表示されます</p></div>
+    <ul id="list"></ul>
+    <p id="hint" hidden>表示は確認時点の結果です。使う前に再確認してください。</p>
+  </section>
+  <div class="foot"><span id="space"></span><button id="reset" hidden class="plain"><svg><use href="#refresh"/></svg>検索をリセット</button></div>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="row"><h2 id="guideTitle">使い方</h2><button class="plain square dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button></div>
+  <h3>自動で探す</h3><p>「検索を開始」を押すと、選んだ条件の中で重複なく調べます。検索中は直近で確認した名前を表示します。空きが見つかっても、全件を確認しても、停止するまで検索を繰り返します。件数は周回をまたいだ累計です。</p>
+  <h3>検索タイプと隣接</h3><p>Lは英字のみ、Cは英字と数字の全組み合わせです。数字を含まない名前もCの対象です。隣接は、同じ文字が連続する最長の長さを指定します。2隣接なら aampg や abccx が対象で、aaabc は3隣接です。</p>
+  <h3>検索速度</h3><p>スライダーか数字の入力で、検索中も毎秒1〜50件の範囲で設定できます。複数の名前をまとめて照会します。通信状況やRobloxの制限によっては速度が下がります。</p>
+  <h3>途中で止める</h3><p>「検索を停止」を押すと止まり、続きから再開できます。検索中はこの画面を開いたままにしてください。スマホのスリープ中などは検索が中断することがあります。条件別の進捗と最新500件の空きは、このブラウザに保存されます。</p>
+  <h3>判定について</h3><p>Robloxの登録用APIが有効と判定した名前だけを空きリストに追加します。年齢などの登録条件や確認後の変更によっては使えない場合があります。</p>
+  <p>数字のユーザーIDや表示名は対象外です。個別チェックの結果は自動検索の件数に含みません。</p>
+</dialog>
+<dialog id="manual" aria-labelledby="manualTitle">
+  <div class="row"><h2 id="manualTitle">個別チェック</h2><button class="plain square dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button></div>
+  <form id="form">
+    <label for="name">ユーザー名（半角英数字4〜5文字）</label>
+    <input id="name" required autofocus type="text" pattern="[a-zA-Z0-9]{4,5}" title="半角英数字を4〜5文字入力してください" placeholder="abcde" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+    <button class="primary" id="submit"><svg><use href="#search"/></svg>空きを確認</button>
+  </form>
+  <p id="response" role="status"></p>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle"></h2><p id="detail"></p>
+  <div class="row"><button class="sub dismiss">キャンセル</button><button class="sub danger" id="ok"></button></div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+</body></html>
