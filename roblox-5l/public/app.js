@@ -100,7 +100,7 @@ function counters() {
   }
   $('space').textContent='対象 '+fmt(space.total)+' 通り'+(checked>=space.total ? ' · '+fmt(Math.ceil(checked/space.total))+'周目' : '');
   $('reset').hidden=checked===0 || !!run;
-  display(progress.last || ({4:'wait',5:'ready',6:'search'})[space.width]);
+  display(progress.last || (mode[1]==='n' ? '–'.repeat(space.width) : ({4:'wait',5:'ready',6:'search'})[space.width]));
 }
 function status(kind,text,note='') {
   $('screen').dataset.mode=kind;
@@ -136,11 +136,16 @@ function select(nextMode, nextAdjacent, reset=false) {
   save(space.key,progress);
   config();
   for (const b of $('modes').children) b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
-  $('typeHint').textContent=(mode[1]==='c' ? '英数字' : '英字')+mode[0]+'文字';
-  for (const option of $('adjacent').options) option.disabled=Number(option.value)>space.width;
+  const numeric=mode[1]==='n';
+  $('typeHint').textContent=numeric ? '数字'+space.width+'桁' : (mode[1]==='c' ? '英数字' : '英字')+space.width+'文字';
+  for (const option of $('adjacent').options) {
+    const length=Number(option.value);
+    option.disabled=length>space.width;
+    if (length) option.textContent=length+'隣接（'+(numeric?'1':'a').repeat(length)+'）';
+  }
   $('adjacent').value=adjacent;
   $('tiles').dataset.width=space.width;
-  $('name').placeholder='abcdef'.slice(0,space.width);
+  $('name').placeholder=(numeric?'012345':'abcdef').slice(0,space.width);
   counters();
   finish();
   if (running) begin();

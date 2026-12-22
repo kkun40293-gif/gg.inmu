@@ -1,8 +1,11 @@
-export const MODES = ['6l', '5l', '5c', '4l', '4c'];
+export const MODES = ['6l', '5l', '5c', '4l', '4c', '6n', '5n', '4n'];
+const letters='abcdefghijklmnopqrstuvwxyz';
+const digits='0123456789';
+const alphabets={l:letters, c:letters+digits, n:digits};
 export const MIN_MS = 10;
 export const MAX_MS = 5000;
 export const validInterval = n => Number.isInteger(n) && n >= MIN_MS && n <= MAX_MS && n % MIN_MS === 0;
-export const isName = name => typeof name === 'string' && /^(?:[a-z0-9]{4,5}|[a-z]{6})$/.test(name);
+export const isName = name => typeof name === 'string' && /^(?:[a-z0-9]{4,5}|[a-z]{6}|[0-9]{6})$/.test(name);
 const patterns = new Map();
 
 export function gcd(a, b) {
@@ -18,7 +21,7 @@ export function pattern(mode, adjacent) {
   if (!(adjacent === 0 || (Number.isInteger(adjacent) && adjacent >= 2 && adjacent <= width))) return null;
   const key = mode + '-' + adjacent;
   if (patterns.has(key)) return patterns.get(key);
-  const chars = 'abcdefghijklmnopqrstuvwxyz' + (mode[1] === 'c' ? '0123456789' : '');
+  const chars = alphabets[mode[1]];
   const limit = adjacent || width;
   const memo = new Map();
   function ways(left, run, hit) {

@@ -10,7 +10,7 @@ const json = body => Response.json(body);
 
 test('Every mode respects width, alphabet, and longest run', ()=>{
   for(const mode of MODES) {
-    const width=Number(mode[0]), radix=mode[1]==='l' ? 26 : 36;
+    const width=Number(mode[0]), radix={l:26,c:36,n:10}[mode[1]];
     const all=pattern(mode,0);
     assert.equal(all.total,radix**width);
     let sum=radix*(radix-1)**(width-1);
@@ -23,7 +23,8 @@ test('Every mode respects width, alphabet, and longest run', ()=>{
       for(let i=0;i<n;i++){
         const name=p.nameAt(Math.floor(i*(p.total-1)/(n-1)));
         assert.equal(name.length,width);
-        assert.match(name,radix===26 ? /^[a-z]+$/ : /^[a-z0-9]+$/);
+        assert.match(name,{l:/^[a-z]+$/,c:/^[a-z0-9]+$/,n:/^[0-9]+$/}[mode[1]]);
+        assert.ok(isName(name));
         const runs=name.match(/(.)\1*/g).map(s=>s.length);
         if(adj) assert.equal(Math.max(...runs),adj);
         unique.add(name);
@@ -139,7 +140,7 @@ test('A legacy request also checks exactly one name',async t=>{
   assert.equal(result.last,'aaaaa');
 });
 
-test('6L spans all six-letter strings and permits only letters in six-character checks',async()=>{
+test('6L spans all six-letter strings and rejects mixed six-character names',async()=>{
   const space=pattern('6l',0);
   assert.equal(space.total,308915776);
   assert.equal(space.nameAt(0),'aaaaaa');
@@ -158,4 +159,37 @@ test('6L spans all six-letter strings and permits only letters in six-character 
   assert.equal(result.value.name,'zzzzzz');
   assert.equal(result.value.status,'available');
   assert.ok((await it.next()).done);
+});
+
+test('Numeric modes cover all fixed-width names with separate cursors and exact runs',()=>{
+  for (const width of [4,5,6]) {
+    const mode=width+'n';
+    const space=pattern(mode,0);
+    assert.equal(space.total,10**width);
+    assert.equal(space.nameAt(0),'0'.repeat(width));
+    assert.equal(space.nameAt(42),'42'.padStart(width,'0'));
+    assert.equal(space.nameAt(space.total-1),'9'.repeat(width));
+    assert.equal(pattern(mode,width).nameAt(8),'8'.repeat(width));
+    assert.equal(pattern(mode,2).nameAt(0),width===4?'0010':width===5?'00100':'001001');
+    assert.notEqual(space.key,pattern(width+'l',0).key);
+    assert.ok(isCursor({mode,adjacent:0,index:1,step:7,remaining:space.total}));
+    assert.ok(!isCursor({mode,adjacent:0,index:1,step:5,remaining:space.total}));
+  }
+});
+test('Numeric scans and rechecks preserve leading zeros through the Roblox query',async()=>{
+  for (const name of ['0012','00123','001234','000000']) {
+    const checker=createChecker(async url=>{
+      assert.equal(url.searchParams.get('request.username'),name);
+      return json({code:0});
+    });
+    const it=checker.scan({...cursor,mode:name.length+'n',adjacent:0,index:Number(name),remaining:1},signal);
+    const {value}=await it.next();
+    assert.equal(value.name,name);
+    assert.equal(value.status,'available');
+    assert.ok((await it.next()).done);
+    assert.equal(await createChecker(async()=>json({code:1})).validate(name,signal),'taken');
+  }
+  assert.ok(!isName(123456));
+  assert.ok(!isName('１２３４５６'));
+  assert.ok(!isName('01234x'));
 });
