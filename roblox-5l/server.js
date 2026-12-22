@@ -1,9 +1,10 @@
+import {once} from 'node:events';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createChecker} from './roblox.js';
 import {CheckError} from './pacing.js';
-import {isName, isCursor} from './public/patterns.js';
+import {isName, isCursor, validInterval} from './public/patterns.js';
 
 const assets = new Map([
   ['/', 'index.html', 'text/html'],
@@ -29,13 +30,13 @@ async function readInput(req) {
 }
 
 export function makeServer(checker = createChecker()) {
-  let scanning = false, checking = false, nextScan = 0, nextCheck = 0;
+  let streams = 0, checking = false, nextCheck = 0;
   return createServer({requestTimeout:15000, headersTimeout:10000},async(req, res) => {
     res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Robots-Tag','noindex, nofollow');
-    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Cache-Control','no-store, no-transform');
     const path = req.url.split('?')[0];
     const json = (code, data) => {
       if (!res.destroyed) res.writeHead(code,{'content-type':'application/json; charset=utf-8'}).end(JSON.stringify(data));
@@ -51,22 +52,45 @@ export function makeServer(checker = createChecker()) {
     res.on('close',()=>abort.abort());
     try {
       const input = await readInput(req);
-      if (!(auto ? isCursor(input) : isName(input.name))) throw new CheckError('input');
-      // Bound all outgoing traffic across the entire public service.
-      const wait = (auto ? nextScan : nextCheck) - Date.now();
-      if ((auto ? scanning : checking) || wait > 0) throw new CheckError('busy', Math.max(1, Math.ceil(wait/1000)));
-      if (auto) { scanning = true; nextScan = input.automatic === true ? 0 : Date.now()+1000; }
-      else { checking = true; nextCheck = Date.now()+1300; }
-      try {
-        const result = auto ? await checker.scan(input,abort.signal)
-          : {name:input.name, status:await checker.validate(input.name,abort.signal)};
-        json(200, {...result, at:Date.now()});
-      } finally {
-        if (auto) scanning = false;
-        else checking = false;
+      if (!auto) {
+        if (!isName(input.name)) throw new CheckError('input');
+        if (checking || nextCheck>Date.now()) throw new CheckError('busy',Math.max(1, Math.ceil((nextCheck-Date.now())/1000)));
+        checking=true;
+        nextCheck=Date.now()+1300;
+        try {
+          const status=await checker.validate(input.name,abort.signal);
+          return json(200,{name:input.name,status,at:Date.now()});
+        } finally { checking=false; }
       }
+
+      const streaming=req.headers.accept==='text/event-stream';
+      if (!isCursor(input) || ((streaming || input.intervalMs!==undefined) && !validInterval(input.intervalMs))) {
+        throw new CheckError('input');
+      }
+      if (streams>=4) throw new CheckError('busy',1);
+      streams++;
+      try {
+        for await (const result of checker.scan(input,abort.signal)) {
+          if (res.destroyed) return;
+          if (!streaming) {
+            // Keep already open tabs working. A legacy call gets one name only.
+            const {name,status,at}=result;
+            return json(200,{checked:1,taken:Number(status==='taken'),invalid:Number(status==='invalid'),
+              hits:status==='available'?[name]:[],last:name,at});
+          }
+          if (!res.headersSent) {
+            res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','x-accel-buffering':'no'});
+          }
+          if (!res.write('data: '+JSON.stringify(result)+'\n\n')) {
+            await once(res,'drain',{signal:abort.signal});
+          }
+        }
+        if (!res.destroyed) res.end();
+      } finally { streams--; }
     } catch (e) {
+      if (res.destroyed || abort.signal.aborted) return;
       const {message:error, retry} = e instanceof CheckError ? e : new CheckError('upstream');
+      if (res.headersSent) return res.end('data: '+JSON.stringify({error,retry})+'\n\n');
       if (retry) res.setHeader('Retry-After',String(retry));
       json(retry ? 429 : error === 'input' ? 400 : 502,{error,retry});
     }

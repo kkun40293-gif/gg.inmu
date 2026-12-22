@@ -64,29 +64,37 @@ test('A stale success cannot erase a newer 429. Cancellation prevents further di
   now+=12000;
   await assert.rejects(clock.acquire(AbortSignal.abort()),{name:'AbortError'});
 });
-test('Automatic scans combine batches in order and stop precisely at the end of a pass',async()=>{
-  const seen=[];
-  const c=createChecker(async(_,init)=>{
-    const names=JSON.parse(init.body).usernames;
-    seen.push(...names);
-    return Response.json({data:names.map(requestedUsername=>({requestedUsername,id:1}))},{headers:budget(499,10)});
-  });
-  const result=await c.scan({mode:'4l',adjacent:4,index:0,step:1,remaining:7,size:3,automatic:true},signal);
-  assert.equal(result.checked,7);
-  assert.deepEqual(seen,['aaaa','bbbb','cccc','dddd','eeee','ffff','gggg']);
+test('Each single name respects the requested interval and never crosses the end of a pass', async()=>{
+  const c=createChecker(async()=>Response.json({code:1},{headers:budget(999,40,1000)}));
+  const results=[];
+  for await(const r of c.scan({mode:'4l',adjacent:4,index:24,step:1,remaining:2,intervalMs:110},signal)) results.push(r);
+  assert.deepEqual(results.map(row=>row.name),['yyyy','zzzz']);
+  assert.ok(results[1].startedAt-results[0].startedAt>=110);
 });
-test('Rate-limited validation commits a confirmed prefix only; no extra batch after 429',async()=>{
-  let calls=0;
-  const c=createChecker(async(_,init)=>{
-    if (init.method==='POST') return Response.json({data:[{requestedUsername:'aaaa',id:1}]});
-    if (++calls===1) return Response.json({code:0},{headers:budget(999,40,1000)});
-    return new Response(null,{status:429,headers:{'retry-after':'18'}});
+test('Slow responses never overlap or trigger catch-up requests',async()=>{
+  let pending=0;
+  const c=createChecker(async()=>{
+    assert.equal(pending++,0);
+    await new Promise(resolve=>setTimeout(resolve,90));
+    pending--;
+    return Response.json({code:1},{headers:budget(999,40,1000)});
   });
-  const r=await c.scan({mode:'4l',adjacent:4,index:0,step:1,remaining:4,size:4,automatic:true},signal);
-  assert.equal(r.checked,2);
-  assert.equal(r.warning,'limited');
-  assert.deepEqual(r.hits,['bbbb']);
-  assert.equal(calls,2);
+  const it=c.scan({mode:'4l',adjacent:4,index:0,step:1,remaining:4,intervalMs:10},signal);
+  const [first,second]=await Promise.all([it.next(),it.next()]);
+  assert.ok(second.value.startedAt>=first.value.at);
+  assert.equal(second.value.name,'bbbb');
+  await it.return();
+});
+test('Stopping while waiting cancels the next lookup',async()=>{
+  const abort=new AbortController();
+  let calls=0;
+  const c=createChecker(async()=>{calls++; return Response.json({code:1},{headers:budget(999,40,1000)});});
+  const it=c.scan({mode:'4l',adjacent:4,index:0,step:1,remaining:4,intervalMs:500},abort.signal);
+  await it.next();
+  const next=it.next();
+  abort.abort();
+  await assert.rejects(next);
+  assert.equal(calls,1);
 });
 test('An unexpected 429 cuts the dispatch rate in half and recovers in steps after a clean minute',async()=>{
   let now=0;

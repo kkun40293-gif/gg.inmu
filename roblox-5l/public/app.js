@@ -1,4 +1,4 @@
-import {pattern, MODES, BATCH, isName, gcd, isCursor} from './patterns.js';
+import {pattern, MODES, MIN_MS, MAX_MS, validInterval, isName, gcd, isCursor} from './patterns.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString('ja-JP');
@@ -40,44 +40,47 @@ function fresh(total) {
 const pref = read('settings',{});
 let mode = MODES.includes(pref.mode) ? pref.mode : '5l';
 let adjacent = pattern(mode,pref.adjacent) ? pref.adjacent : 0;
-let automatic=pref.automatic!==false;
+let intervalMs=validInterval(pref.intervalMs) ? pref.intervalMs : MIN_MS;
 let samples=[];
-let speed = 10, space, progress, run = null, timer, failures = 0;
+let space, progress, run=null, timer, failures=0;
 let hits = read('hits',[]);
 hits = Array.isArray(hits) ? hits.filter(r=>isName(r?.name) && Number.isFinite(r.at)).slice(0,MAX_SAVED) : [];
-function config() { save('settings',{mode, adjacent, speed, automatic}); }
-function showSpeed() {
-  $('automatic').setAttribute('aria-checked',String(automatic));
-  $('adaptive').hidden=!automatic;
-  $('manualSpeed').hidden=automatic;
+function config() { save('settings',{mode, adjacent, intervalMs}); }
+
+function setIntervalMs(value) {
+  const next=Math.min(MAX_MS,Math.max(MIN_MS,Math.round(value/10)*10));
+  const changed=intervalMs!==next;
+  intervalMs=next;
+  $('interval').value=(next/1000).toFixed(2);
+  $('less').disabled=next===MIN_MS;
+  $('more').disabled=next===MAX_MS;
   config();
+  if (changed && run && $('screen').dataset.mode!=='waiting') {
+    finish();
+    begin();
+  }
 }
-$('automatic').onclick=()=>{
-  automatic=!automatic;
-  showSpeed();
+$('interval').onchange=e=>{
+  const seconds=e.target.valueAsNumber;
+  setIntervalMs(Number.isFinite(seconds) ? seconds*1000 : intervalMs);
 };
-showSpeed();
+$('interval').onfocus=e=>e.target.select();
+$('interval').onkeydown=e=>{ if (e.key==='Enter') e.target.blur(); };
+$('less').onclick=()=>setIntervalMs(intervalMs-10);
+$('more').onclick=()=>setIntervalMs(intervalMs+10);
+setIntervalMs(intervalMs);
 
-function measure(checked) {
-  const now=performance.now();
-  samples.push({at:now,total:samples.at(-1).total+checked});
-  while (samples.length>2 && now-samples[1].at>=5000) samples.shift();
-  const rate=(samples.at(-1).total-samples[0].total)*1000/Math.max(1,now-samples[0].at);
-  $('measured').textContent=rate.toLocaleString('ja-JP',{maximumFractionDigits:1})+' 件/秒';
+function measure({startedAt,at,minimumMs}) {
+  if (!samples.length) samples.push(startedAt);
+  samples.push(at);
+  while (samples.length>2 && at-samples[1]>=5000) samples.shift();
+  const ms=Math.max(1,at-samples[0])/(samples.length-1);
+  $('measured').textContent='実測 '+(ms/1000).toFixed(3)+'秒/件';
   $('measured').hidden=false;
+  const limited=minimumMs>intervalMs;
+  $('limitNote').hidden=!limited;
+  if (limited) $('limitNote').textContent='APIの上限に合わせて '+(minimumMs/1000).toFixed(3)+'秒以上に調整中';
 }
-
-function setRate(n) {
-  speed = Math.min(BATCH,Math.max(1,Math.round(Number(n)) || 1));
-  $('rate').value = $('number').value = speed;
-  $('rate').setAttribute('aria-valuetext', '毎秒'+speed+'件');
-  config();
-}
-$('rate').oninput = e => setRate(e.target.value);
-$('number').oninput = e => { if (e.target.valueAsNumber >= 1 && e.target.valueAsNumber <= BATCH) setRate(e.target.value); };
-$('number').onchange = e => setRate(e.target.value);
-$('number').onfocus = e => e.target.select();
-setRate(pref.speed ?? 10);
 for (const wave of document.querySelectorAll('.wave')) {
   for(let i=0; i<38; i++) wave.append(document.createElement('i'));
 }
@@ -115,6 +118,7 @@ function finish() {
   run?.abort();
   run=null;
   $('measured').hidden=true;
+  $('limitNote').hidden=true;
   clearTimeout(timer);
   controls();
   status('idle',progress.last ? '停止中' : '待機中');
@@ -126,7 +130,7 @@ function select(nextMode, nextAdjacent, reset=false) {
   adjacent=pattern(mode,nextAdjacent) ? nextAdjacent : 0;
   space=pattern(mode,adjacent);
   const saved = reset ? null : read(space.key,null);
-  progress = saved && isCursor({...saved,mode,adjacent,remaining:saved.remaining===0?1:saved.remaining,size:1}) &&
+  progress = saved && isCursor({...saved,mode,adjacent,remaining:saved.remaining===0?1:saved.remaining}) &&
     [saved.taken,saved.invalid,saved.available].every(n=>Number.isInteger(n)&&n>=0) &&
     (saved.taken+saved.invalid+saved.available+saved.remaining)%space.total===0 ? saved : fresh(space.total);
   save(space.key,progress);
@@ -160,9 +164,10 @@ function waitFor(attempt, issue) {
   const seconds=limited ? (issue.retry || 5) : Math.min(60, 5*2**Math.min(4,failures++));
   const info = issue.error==='limited' ? 'Robloxの利用制限' : issue.error==='busy' ? 'サーバーが混雑中です' : '判定を取得できませんでした';
   const resumeAt=Date.now()+seconds*1000;
+  $('limitNote').hidden=true;
   const measurement=$('measured');
   if (!measurement.hidden && !measurement.textContent.startsWith('直前 ')) {
-    measurement.textContent='直前 '+measurement.textContent;
+    measurement.textContent=measurement.textContent.replace('実測 ','直前 ');
   }
   function countdown() {
     if (attempt!==run) return;
@@ -177,43 +182,75 @@ function waitFor(attempt, issue) {
   }
   countdown();
 }
+async function* streamNames(body,signal) {
+  const res=await fetch('/api/scan',{
+    method:'POST',headers:{'content-type':'application/json',accept:'text/event-stream'},
+    body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(40000)])
+  });
+  if (!res.ok) throw await res.json();
+  if (!res.headers.get('content-type')?.startsWith('text/event-stream')) throw new Error('format');
+  const reader=res.body.getReader(), decoder=new TextDecoder();
+  let pending='';
+  try {
+    for (;;) {
+      const {value,done}=await reader.read();
+      if (done) break;
+      pending+=decoder.decode(value,{stream:true});
+      let end;
+      while ((end=pending.indexOf('\n'))!==-1) {
+        const line=pending.slice(0,end).trim();
+        pending=pending.slice(end+1);
+        if (!line.startsWith('data:')) continue;
+        const event=JSON.parse(line.slice(5));
+        if (event.error) throw event;
+        yield event;
+      }
+    }
+    if (pending.trim()) throw new Error('incomplete');
+  } finally {
+    await reader.cancel().catch(()=>{});
+  }
+}
+
 async function scan(attempt) {
   if (attempt!==run) return;
   if (!progress.remaining) {
     const {index,step}=fresh(space.total);
     Object.assign(progress,{index,step,remaining:space.total});
   }
-  const start=performance.now();
-  status('running',progress.last ? '検索中 · 直近の確認' : '検索中');
+  status('running','検索中');
   const {index,step,remaining}=progress;
-  const adaptive=automatic;
-  let result;
+  let last=null;
   try {
-    result=await api('scan',{mode,adjacent,index,step,remaining,size:adaptive ? BATCH : speed,automatic:adaptive},attempt.signal);
+    for await (const item of streamNames({mode,adjacent,index,step,remaining,intervalMs},attempt.signal)) {
+      if (attempt!==run) return;
+      if (progress.remaining<=0 || item.name!==space.nameAt(progress.index) ||
+          !Object.hasOwn(labels,item.status) || !Number.isFinite(item.at) ||
+          !Number.isFinite(item.startedAt) || !Number.isFinite(item.minimumMs)) throw new Error('unexpected result');
+      last=item;
+      failures=0;
+      progress.index=(progress.index+step)%space.total;
+      progress.remaining--;
+      progress[item.status]++;
+      progress.last=item.name;
+      save(space.key,progress);
+      counters();
+      measure(item);
+      if (item.status==='available') {
+        saveHits([item.name],item.at);
+        toast('空きを発見 · '+item.name);
+      }
+    }
+    if (!last) throw new Error('empty');
   } catch (e) { return waitFor(attempt,e); }
   if (attempt!==run) return;
-  measure(result.checked);
-  progress.index=(index+step*result.checked)%space.total;
-  progress.remaining-=result.checked;
-  progress.taken+=result.taken;
-  progress.invalid+=result.invalid;
-  progress.available+=result.hits.length;
-  progress.last=result.last;
-  save(space.key,progress);
-  counters();
-  if (result.hits.length) {
-    saveHits(result.hits,result.at);
-    toast(result.hits.length>2 ? '空きを'+result.hits.length+'件発見' : '空きを発見 · '+result.hits.join(' / '));
-  }
-  if (result.warning) return waitFor(attempt,{error:result.warning,retry:result.retry});
-  failures=0;
-  status('running','検索中 · 直近の確認');
-  timer=setTimeout(()=>scan(attempt),automatic ? 0 : Math.max(0,1050-(performance.now()-start)));
+  // Respect the selected interval even across stream renewals and new passes.
+  timer=setTimeout(()=>scan(attempt),Math.max(0,intervalMs-(last.at-last.startedAt)));
 }
 function begin() {
   if (run) return;
   run=new AbortController();
-  samples=[{at:performance.now(),total:0}];
+  samples=[];
   failures=0;
   controls();
   try { sessionStorage.setItem(key+'run','1'); } catch {}

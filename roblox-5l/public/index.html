@@ -34,7 +34,7 @@
 <main class="wrap">
   <div class="title">
     <div><h1>Roblox <em>ID</em> チェッカー</h1>
-      <p>4〜5文字のユーザー名の空きを自動で探します。</p></div>
+      <p>4〜5文字のユーザー名を1件ずつ確認します。</p></div>
     <button id="single" class="sub"><svg><use href="#search"/></svg>個別チェック</button>
   </div>
   <section class="console" aria-label="自動検索">
@@ -52,9 +52,12 @@
         </select></div>
       </div>
       <div class="speed">
-        <div class="caption"><span>検索速度</span><button id="automatic" role="switch" aria-label="検索速度の自動調整" aria-checked="true">自動<span></span></button></div>
-        <div id="adaptive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6"/><circle cx="12" cy="14" r="1.5"/></svg><span>上限の95%</span></div>
-        <div id="manualSpeed" class="slider" hidden><input aria-label="検索速度（件/秒）" type="range" id="rate" min="1" max="50" value="10"><input type="number" id="number" inputmode="numeric" min="1" max="50" value="10" aria-label="1秒あたりの目標件数"></div>
+        <div class="caption"><label for="interval">希望間隔</label><small>秒 / 件</small></div>
+        <div class="stepper">
+          <button id="less" aria-label="0.01秒短くする" disabled>−</button>
+          <input id="interval" type="number" inputmode="decimal" min="0.01" max="5" step="0.01" value="0.01" aria-label="1件ごとの希望間隔（秒）">
+          <button id="more" aria-label="0.01秒長くする">＋</button>
+        </div>
       </div>
     </div>
     <div class="screen" id="screen" data-mode="idle">
@@ -66,6 +69,7 @@
         <div class="wave right" aria-hidden="true"></div>
       </div>
       <button id="start" class="primary"><svg><use href="#play"/></svg><span>検索を開始</span></button>
+      <div id="limitNote" hidden></div>
       <div id="notice" hidden role="status"></div>
     </div>
     <dl class="stats">
@@ -93,7 +97,8 @@
   <div class="row"><h2 id="guideTitle">使い方</h2><button class="plain square dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button></div>
   <h3>自動で探す</h3><p>「検索を開始」を押すと、選んだ条件の中で重複なく調べます。検索中は直近で確認した名前を表示します。空きが見つかっても、全件を確認しても、停止するまで検索を繰り返します。件数は周回をまたいだ累計です。</p>
   <h3>検索タイプと隣接</h3><p>Lは英字のみ、Cは英字と数字の全組み合わせです。数字を含まない名前もCの対象です。隣接は、同じ文字が連続する最長の長さを指定します。2隣接なら aampg や abccx が対象で、aaabc は3隣接です。</p>
-  <h3>検索速度</h3><p>自動では、Robloxが返す各APIのリクエスト上限の95%を目安に、残り枠に合わせて調整します。制限時は指定の時間だけ待機し、速度を下げて再開します。その後は成功が続くと段階的に戻します。検索中の「件/秒」は、直近に判定が完了した名前の数から計算した実測値です。通信状況や空きの再確認で変動します。</p><p>「自動」をオフにすると、毎秒1〜50件の範囲で目標を設定できます。</p>
+  <h3>1件ごとの検索間隔</h3><p>希望間隔は0.01〜5秒です。数字をタップして直接入力するか、＋と−で0.01秒ずつ変更できます。前の名前の判定が終わってから、次の1件を照会します。</p>
+  <p>Robloxの上限の95%を目安に、必要なときは間隔を自動で延ばします。実測値には通信時間も含まれます。制限時は待機後に速度を下げて再開し、徐々に戻します。</p>
   <h3>途中で止める</h3><p>「検索を停止」を押すと止まり、続きから再開できます。検索中はこの画面を開いたままにしてください。スマホのスリープ中などは検索が中断することがあります。条件別の進捗と最新500件の空きは、このブラウザに保存されます。</p>
   <h3>判定について</h3><p>Robloxの登録用APIが有効と判定した名前だけを空きリストに追加します。年齢などの登録条件や確認後の変更によっては使えない場合があります。</p>
   <p>数字のユーザーIDや表示名は対象外です。個別チェックの結果は自動検索の件数に含みません。</p>

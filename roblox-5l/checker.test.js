@@ -1,13 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pattern, isCursor, isName, MODES, gcd} from './public/patterns.js';
+import {pattern, isCursor, isName, validInterval, MODES, gcd} from './public/patterns.js';
 import {createChecker} from './roblox.js';
 import {makeServer} from './server.js';
 
-const cursor={mode:'5l',adjacent:5,index:0,step:1,remaining:26,size:2};
+const cursor={mode:'5l',adjacent:5,index:0,step:1,remaining:26,intervalMs:10};
 const signal = new AbortController().signal;
 const json = body => Response.json(body);
-const row = requestedUsername => ({requestedUsername,id:42});
 
 test('Every mode respects width, alphabet, and longest run', ()=>{
   for(const mode of MODES) {
@@ -39,23 +38,36 @@ test('5L two adjacent includes aampg. Non-coprime steps and invalid settings are
   const p=pattern('5l',2);
   assert.equal(p.nameAt(11*(26*26-1)+15*26-1+6),'aampg');
   assert.equal(gcd(25,26),1);
-  for(const bad of [{step:2},{size:51},{size:0},{mode:'4c'},{mode:'9z'},{remaining:27},{index:26},{adjacent:1}])
+  for(const bad of [{step:2},{mode:'4c'},{mode:'9z'},{remaining:27},{index:26},{adjacent:1}])
     assert.equal(isCursor({...cursor,...bad}),false);
   assert.ok(isCursor(cursor));
+  for(const time of [10,100,5000]) assert.ok(validInterval(time));
+  for(const time of [0,1,9,15,5010,"10",NaN]) assert.ok(!validInterval(time));
   assert.ok(isName('a00b'));
   for(const n of ['gg','aaaaaa', 'あいうえ', 'test_','aaaa\n',['test']]) assert.ok(!isName(n));
 });
-test('Only confirmed free names count. Filtering never exposes profile fields',async()=>{
+test('One name per GET, with no advance or prefetch before the next result is requested',async()=>{
+  const seen=[];
   const c=createChecker(async(url,init)=>{
-    if(init.method==='POST'){
-      assert.deepEqual(JSON.parse(init.body),{usernames:['aaaaa','bbbbb'],excludeBannedUsers:false});
-      return json({data:[row('AAAAA')]});
-    }
+    assert.equal(init.method,'GET');
+    assert.equal(init.body,undefined);
     assert.equal(url.hostname,'auth.roblox.com');
-    assert.equal(url.searchParams.get('request.username'),'bbbbb');
-    return json({code:0});
+    assert.equal(url.pathname,'/v1/usernames/validate');
+    const names=url.searchParams.getAll('request.username');
+    assert.equal(names.length,1);
+    seen.push(names[0]);
+    return Response.json({code:seen.length===1?1:0},{headers:{'x-ratelimit-limit':'1000, 1000;w=60'}});
   });
-  assert.deepEqual(await c.scan(cursor,signal),{checked:2,taken:1,invalid:0,hits:['bbbbb'],last:'bbbbb'});
+  const it=c.scan({...cursor,remaining:2},signal);
+  const a=await it.next();
+  assert.deepEqual(seen,['aaaaa']);
+  assert.equal(a.value.status,'taken');
+  assert.equal(a.value.minimumMs,64);
+  const b=await it.next();
+  assert.equal(b.value.status,'available');
+  assert.deepEqual(seen,['aaaaa','bbbbb']);
+  assert.ok(b.value.startedAt-a.value.startedAt>=64);
+  assert.ok((await it.next()).done);
 });
 test('Reserved or moderated names never count as available. Unknown codes fail closed',async()=>{
   for (const [code,status] of [[0,'available'],[1,'taken'],[2,'invalid']]) {
@@ -64,22 +76,18 @@ test('Reserved or moderated names never count as available. Unknown codes fail c
   for (const payload of [{code:'0'},{},{code:123},{errors:[{}],code:0}])
     await assert.rejects(createChecker(async()=>json(payload)).validate('abcd',signal));
 });
-test('A partial result advances only through verified names and honors Retry-After',async()=>{
+test('A rejected name is not committed, Retry-After also applies to manual checks',async()=>{
   let count=0;
-  const c=createChecker(async()=>++count===1 ? json({data:[row('aaaaa')]}) : new Response('',{status:429,headers:{'retry-after':'20'}}));
-  const r=await c.scan(cursor,signal);
-  assert.equal(r.checked,1);
-  assert.equal(r.retry,20);
-  assert.equal(r.warning,'limited');
-  assert.equal(r.hits.length,0);
+  const c=createChecker(async()=>++count===1 ? Response.json({code:1},{headers:{'x-ratelimit-limit':'1000, 1000;w=60'}}) : new Response('',{status:429,headers:{'retry-after':'20'}}));
+  const it=c.scan(cursor,signal);
+  assert.equal((await it.next()).value.name,'aaaaa');
+  await assert.rejects(it.next(),e=>e.message==='limited' && e.retry===20);
   await assert.rejects(c.validate('bbbb',signal),/limited/);
   assert.equal(count,2);
 });
-test('Failed lookup falls back to direct validation. A final short batch never wraps',async()=>{
-  const c=createChecker(async(u,init)=>init.method==='POST'?new Response('',{status:503}):json({code:2}));
-  assert.equal((await c.scan(cursor,signal)).invalid,1);
-  const d=createChecker(async()=>json({data:[row('zzzzz')]}));
-  assert.equal((await d.scan({...cursor,index:25,remaining:1},signal)).checked,1);
+test('A failed validation never falls back to a bulk lookup', async()=>{
+  const c=createChecker(async()=>new Response('',{status:503}));
+  await assert.rejects(c.scan(cursor,signal).next(),/upstream/);
 });
 test('Routes limit input and do not forward arbitrary requests', async t=>{
   const server=makeServer(createChecker(async()=>json({code:1})));
@@ -93,4 +101,40 @@ test('Routes limit input and do not forward arbitrary requests', async t=>{
   assert.equal((await post('demo',{'sec-fetch-site':'cross-site'})).status,400);
   assert.equal((await (await post('demo')).json()).status,'taken');
   assert.equal((await post('demo')).status,429);
+});
+test('HTTP streams each result before the next name, then reports 429 without a false hit',async t=>{
+  let calls=0;
+  const server=makeServer(createChecker(async()=>{
+    if (++calls===1) return Response.json({code:0},{headers:{'x-ratelimit-limit':'1000, 1000;w=60'}});
+    return new Response('',{status:429,headers:{'retry-after':'10'}});
+  }));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const request=input=>fetch('http://127.0.0.1:'+server.address().port+'/api/scan',{
+    method:'POST',headers:{'content-type':'application/json',accept:'text/event-stream'},body:JSON.stringify(input)});
+  assert.equal((await request({...cursor,intervalMs:1})).status,400);
+  const stream=await request({...cursor,intervalMs:250});
+  assert.ok(stream.headers.get('content-type').startsWith('text/event-stream'));
+  const reader=stream.body.getReader();
+  const read=async()=>JSON.parse(Buffer.from((await reader.read()).value).toString().slice(6));
+  const first=await read();
+  assert.equal(first.name,'aaaaa');
+  assert.equal(first.status,'available');
+  assert.equal(calls,1);
+  assert.deepEqual(await read(),{error:'limited',retry:10});
+  assert.equal(calls,2);
+  assert.ok((await reader.read()).done);
+});
+test('A legacy request also checks exactly one name',async t=>{
+  let calls=0;
+  const server=makeServer(createChecker(async()=>{calls++;return json({code:2});}));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/scan',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...cursor,size:50,automatic:true})});
+  const result=await r.json();
+  assert.equal(calls,1);
+  assert.equal(result.checked,1);
+  assert.equal(result.invalid,1);
+  assert.equal(result.last,'aaaaa');
 });

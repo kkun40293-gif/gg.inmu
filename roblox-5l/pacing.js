@@ -23,7 +23,7 @@ export function policy(headers) {
   const remaining = seconds(headers.get('x-ratelimit-remaining'));
   const interval = windows.length ? Math.ceil(Math.max(...windows.map(w=>w.span/(w.cap*TARGET)))) : FALLBACK;
   const reserve = count ? Math.min(count-1, Math.ceil(count*5/100)) : 0;
-  return {interval:Math.max(50,interval),reserve,reset,remaining};
+  return {interval:Math.max(10,interval),reserve,reset,remaining};
 }
 
 function retryDelay(headers, now, failures) {
@@ -50,11 +50,12 @@ export class Pacer {
     this.sequence=0;
     this.latest=0;
   }
+  spacingMs() { return Math.ceil(this.interval/this.factor); }
   waitMs() {
     const now=this.now();
     const until=this.resetAt-now;
     const byQuota=until>0 ? (this.left<=0 ? until : Math.ceil((this.resetAt-this.last)/this.left)-(now-this.last)) : 0;
-    return Math.max(0,this.blockedUntil-now,Math.ceil(this.interval/this.factor)-(now-this.last),byQuota);
+    return Math.max(0,this.blockedUntil-now,this.spacingMs()-(now-this.last),byQuota);
   }
   async acquire(signal) {
     for (;;) {

@@ -1,127 +1,65 @@
-import {isName, isCursor, pattern} from './public/patterns.js';
+import {setTimeout as delay} from 'node:timers/promises';
+import {isName, isCursor, pattern, MIN_MS, validInterval} from './public/patterns.js';
 import {Pacer, CheckError} from './pacing.js';
 
 export function createChecker(request = fetch) {
-  const lookup=new Pacer(), validation=new Pacer();
-  let singleUntil = 0;
+  // All checks share the same upstream budget, including individual lookups.
+  const clock = new Pacer();
 
-  async function call(pacer, url, init, signal) {
+  async function probe(name, signal) {
+    if (!isName(name)) throw new CheckError('input');
+    const url = new URL('https://auth.roblox.com/v1/usernames/validate');
+    url.search = new URLSearchParams({
+      'request.username': name, 'request.context': 'Signup', 'request.birthday': '2000-01-01'
+    });
+    const ticket = await clock.acquire(signal);
+    const startedAt = Date.now();
     try {
-      const ticket=await pacer.acquire(signal);
-      let res;
+      let response;
       try {
-        res=await request(url,{
-          ...init, redirect:'error',credentials:'omit',
-          headers:{accept:'application/json', ...init.headers},
-          signal:AbortSignal.any([signal,AbortSignal.timeout(9000)])
+        response = await request(url, {
+          method:'GET', redirect:'error', credentials:'omit',
+          headers:{accept:'application/json'},
+          signal:AbortSignal.any([signal, AbortSignal.timeout(9000)])
         });
       } finally {
-        pacer.observe(ticket,res);
+        clock.observe(ticket, response);
       }
-      if (!res.ok) throw new CheckError('upstream');
-      return await res.json();
+      if (!response.ok) throw new CheckError('upstream');
+      const data = await response.json();
+      if (data?.errors) throw new CheckError('upstream');
+      const status = data?.code===0 ? 'available' : data?.code===1 ? 'taken' : data?.code===2 ? 'invalid' : null;
+      if (!status) throw new CheckError('unknown');
+      return {name, status, startedAt, at:Date.now(), minimumMs:clock.spacingMs()};
     } catch (error) {
       if (error instanceof CheckError) throw error;
       throw new CheckError('upstream');
     }
   }
 
-  // Signup validation only. No account, actual birthday or Roblox cookie is used.
   async function validate(name, signal) {
-    if (!isName(name)) throw new CheckError('input');
-    const url = new URL('https://auth.roblox.com/v1/usernames/validate');
-    url.search = new URLSearchParams({
-      'request.username':name, 'request.context':'Signup', 'request.birthday':'2000-01-01'
-    });
-    const data = await call(validation, url, {}, signal);
-    if (data?.errors) throw new CheckError('upstream');
-    if (data?.code === 0) return 'available';
-    if (data?.code === 1) return 'taken';
-    if (data?.code === 2) return 'invalid';
-    throw new CheckError('unknown');
+    return (await probe(name, signal)).status;
   }
 
-  async function takenNames(names, signal) {
-    const data = await call(lookup, 'https://users.roblox.com/v1/usernames/users', {
-      method:'POST', headers:{'content-type':'application/json'},
-      body:JSON.stringify({usernames:names, excludeBannedUsers:false})
-    }, signal);
-    if (!Array.isArray(data?.data) || data.errors) throw new CheckError('upstream');
-    const found = new Set();
-    for (const row of data.data) {
-      const name = typeof row?.requestedUsername === 'string' && row.requestedUsername.toLowerCase();
-      if (names.includes(name) && row.id > 0) found.add(name);
+  async function* scan(cursor, signal) {
+    const {mode, adjacent, index, step, remaining, intervalMs=MIN_MS} = cursor;
+    if (!isCursor(cursor) || !validInterval(intervalMs)) throw new CheckError('input');
+    const {nameAt, total}=pattern(mode, adjacent);
+    // A stream is a transport for individual responses. Only generate the next
+    // name after the previous result has been sent. Never catch up with bursts.
+    const deadline=Date.now()+15000;
+    let earliest=0;
+    for (let i=0; i<remaining; i++) {
+      signal.throwIfAborted();
+      if (Math.max(Date.now(),earliest)>=deadline) return;
+      const wait=earliest-Date.now();
+      if (wait>0) await delay(wait,undefined,{signal});
+      const name=nameAt((index+i*step)%total);
+      const result=await probe(name,signal);
+      signal.throwIfAborted();
+      earliest=result.startedAt+intervalMs;
+      yield result;
     }
-    return found;
-  }
-
-  async function scan(cursor, signal) {
-    if (!isCursor(cursor)) throw new CheckError('input');
-    const {index, step, remaining, mode, adjacent, size}=cursor;
-    const {nameAt, total}=pattern(mode,adjacent);
-    const automatic=cursor.automatic===true;
-    const deadline=Date.now()+1200;
-    const result={checked:0,taken:0,invalid:0,hits:[],last:null};
-    const limit=Math.min(remaining,automatic ? size*10 : size);
-    const record=(name,status)=>{
-      if (status==='available') result.hits.push(name);
-      else result[status]++;
-      result.checked++;
-      result.last=name;
-    };
-    try {
-      // Return a bounded slice on each HTTP request. Never cross a cycle
-      // boundary or start a new lookup after the browser disconnects.
-      while (result.checked<limit) {
-        signal.throwIfAborted();
-        const n=Math.min(size,limit-result.checked);
-        const names=Array.from({length:n},(_,i)=>nameAt((index+(result.checked+i)*step)%total));
-        let taken;
-        if (Date.now()>=singleUntil) {
-          try { taken=await takenNames(names,signal); }
-          catch (e) {
-            if (signal.aborted || e.message==='limited') throw e;
-            singleUntil=Date.now()+60000;
-          }
-        }
-        if (!taken) {
-          record(names[0],await validate(names[0],signal));
-          break;
-        }
-
-        // Only validation can confirm availability. Limit outstanding work,
-        // pace every dispatch, and commit the contiguous verified prefix.
-        let i=0;
-        while (i<n) {
-          while (i<n && taken.has(names[i])) record(names[i++],'taken');
-          if (i===n) break;
-          const group=[];
-          let end=i;
-          while (end<n && group.length<4) {
-            if (!taken.has(names[end])) group.push(names[end]);
-            end++;
-          }
-          const answers=await Promise.allSettled(group.map(name=>validate(name,signal)));
-          let j=0;
-          while (i<end) {
-            const name=names[i++];
-            if (taken.has(name)) record(name,'taken');
-            else {
-              const reply=answers[j++];
-              if (reply.status==='rejected') throw reply.reason;
-              record(name,reply.value);
-            }
-          }
-          if (Date.now()>=deadline) return result;
-        }
-        if (!automatic || Date.now()+lookup.waitMs()>=deadline) break;
-      }
-    } catch (e) {
-      if (!result.checked || signal.aborted) throw e;
-      result.warning=e instanceof CheckError ? e.message : 'upstream';
-      result.retry=e.retry || 0;
-    }
-    return result;
   }
   return {validate,scan};
 }
