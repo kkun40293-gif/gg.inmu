@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0c0e10">
-  <meta name="description" content="Robloxで使える4〜5文字のユーザー名を探します。自動検索と個別チェックに対応。">
+  <meta name="description" content="Robloxで使える4〜6文字のユーザー名を探します。自動検索と個別チェックに対応。">
   <title>FiveScan | Roblox ID チェッカー</title>
   <link rel="icon" href="/icon.svg">
   <link rel="stylesheet" href="/style.css">
@@ -34,7 +34,7 @@
 <main class="wrap">
   <div class="title">
     <div><h1>Roblox <em>ID</em> チェッカー</h1>
-      <p>4〜5文字のユーザー名を1件ずつ確認します。</p></div>
+      <p>4〜6文字のユーザー名を1件ずつ確認します。</p></div>
     <button id="single" class="sub"><svg><use href="#search"/></svg>個別チェック</button>
   </div>
   <section class="console" aria-label="自動検索">
@@ -42,13 +42,13 @@
       <div class="types">
         <div class="caption"><span id="typeTitle">検索タイプ</span><small id="typeHint">英字5文字</small></div>
         <div role="group" aria-labelledby="typeTitle" id="modes">
-          <button data-mode="5l" aria-pressed="true">5L</button><button data-mode="5c" aria-pressed="false">5C</button><button data-mode="4l" aria-pressed="false">4L</button><button data-mode="4c" aria-pressed="false">4C</button>
+          <button data-mode="6l" aria-pressed="false">6L</button><button data-mode="5l" aria-pressed="true">5L</button><button data-mode="5c" aria-pressed="false">5C</button><button data-mode="4l" aria-pressed="false">4L</button><button data-mode="4c" aria-pressed="false">4C</button>
         </div>
       </div>
       <div>
         <label class="caption" for="adjacent">同じ文字の隣接</label>
         <div class="select"><select id="adjacent">
-          <option value="0">指定なし</option><option value="2">2隣接（aa）</option><option value="3">3隣接（aaa）</option><option value="4">4隣接（aaaa）</option><option value="5">5隣接（aaaaa）</option>
+          <option value="0">指定なし</option><option value="2">2隣接（aa）</option><option value="3">3隣接（aaa）</option><option value="4">4隣接（aaaa）</option><option value="5">5隣接（aaaaa）</option><option value="6" disabled>6隣接（aaaaaa）</option>
         </select></div>
       </div>
       <div class="speed">
@@ -96,7 +96,7 @@
 <dialog id="guide" aria-labelledby="guideTitle">
   <div class="row"><h2 id="guideTitle">使い方</h2><button class="plain square dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button></div>
   <h3>自動で探す</h3><p>「検索を開始」を押すと、選んだ条件の中で重複なく調べます。検索中は直近で確認した名前を表示します。空きが見つかっても、全件を確認しても、停止するまで検索を繰り返します。件数は周回をまたいだ累計です。</p>
-  <h3>検索タイプと隣接</h3><p>Lは英字のみ、Cは英字と数字の全組み合わせです。数字を含まない名前もCの対象です。隣接は、同じ文字が連続する最長の長さを指定します。2隣接なら aampg や abccx が対象で、aaabc は3隣接です。</p>
+  <h3>検索タイプと隣接</h3><p>6L・5L・4Lは英字のみ、5C・4Cは英字と数字の全組み合わせです。数字を含まない名前もCの対象です。隣接は、同じ文字が連続する最長の長さを指定します。2隣接なら aampg や abccx が対象で、aaabc は3隣接です。</p>
   <h3>1件ごとの検索間隔</h3><p>希望間隔は0.01〜5秒です。数字をタップして直接入力するか、＋と−で0.01秒ずつ変更できます。前の名前の判定が終わってから、次の1件を照会します。</p>
   <p>Robloxの上限の95%を目安に、必要なときは間隔を自動で延ばします。実測値には通信時間も含まれます。制限時は待機後に速度を下げて再開し、徐々に戻します。</p>
   <h3>途中で止める</h3><p>「検索を停止」を押すと止まり、続きから再開できます。検索中はこの画面を開いたままにしてください。スマホのスリープ中などは検索が中断することがあります。条件別の進捗と最新500件の空きは、このブラウザに保存されます。</p>
@@ -106,8 +106,8 @@
 <dialog id="manual" aria-labelledby="manualTitle">
   <div class="row"><h2 id="manualTitle">個別チェック</h2><button class="plain square dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button></div>
   <form id="form">
-    <label for="name">ユーザー名（半角英数字4〜5文字）</label>
-    <input id="name" required autofocus type="text" pattern="[a-zA-Z0-9]{4,5}" title="半角英数字を4〜5文字入力してください" placeholder="abcde" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+    <label for="name">半角英数字4〜5文字、または半角英字6文字</label>
+    <input id="name" required autofocus type="text" pattern="[a-zA-Z0-9]{4,5}|[a-zA-Z]{6}" title="4〜5文字は半角英数字、6文字は半角英字で入力してください" placeholder="abcde" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
     <button class="primary" id="submit"><svg><use href="#search"/></svg>空きを確認</button>
   </form>
   <p id="response" role="status"></p>

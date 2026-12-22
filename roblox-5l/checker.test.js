@@ -14,7 +14,7 @@ test('Every mode respects width, alphabet, and longest run', ()=>{
     const all=pattern(mode,0);
     assert.equal(all.total,radix**width);
     let sum=radix*(radix-1)**(width-1);
-    for (const adj of [0,2,3,4,5]) {
+    for (const adj of [0,2,3,4,5,6]) {
       const p=pattern(mode,adj);
       if (adj>width) { assert.equal(p,null); continue; }
       if (adj) sum+=p.total;
@@ -44,7 +44,7 @@ test('5L two adjacent includes aampg. Non-coprime steps and invalid settings are
   for(const time of [10,100,5000]) assert.ok(validInterval(time));
   for(const time of [0,1,9,15,5010,"10",NaN]) assert.ok(!validInterval(time));
   assert.ok(isName('a00b'));
-  for(const n of ['gg','aaaaaa', 'あいうえ', 'test_','aaaa\n',['test']]) assert.ok(!isName(n));
+  for(const n of ['gg','aaaaaaa','a12345', 'あいうえ', 'test_','aaaa\n',['test']]) assert.ok(!isName(n));
 });
 test('One name per GET, with no advance or prefetch before the next result is requested',async()=>{
   const seen=[];
@@ -137,4 +137,25 @@ test('A legacy request also checks exactly one name',async t=>{
   assert.equal(result.checked,1);
   assert.equal(result.invalid,1);
   assert.equal(result.last,'aaaaa');
+});
+
+test('6L spans all six-letter strings and permits only letters in six-character checks',async()=>{
+  const space=pattern('6l',0);
+  assert.equal(space.total,308915776);
+  assert.equal(space.nameAt(0),'aaaaaa');
+  assert.equal(space.nameAt(space.total-1),'zzzzzz');
+  assert.equal(pattern('6l',6).nameAt(25),'zzzzzz');
+  assert.ok(isName('abcdef'));
+  assert.equal(pattern('6c',0),null);
+  assert.equal(pattern('5l',6),null);
+  const c=createChecker(async url=>{
+    assert.equal(url.searchParams.get('request.username'),'zzzzzz');
+    return json({code:0});
+  });
+  await assert.rejects(c.validate('abc123',signal),/input/);
+  const it=c.scan({...cursor,mode:'6l',adjacent:0,index:space.total-1,remaining:1},signal);
+  const result=await it.next();
+  assert.equal(result.value.name,'zzzzzz');
+  assert.equal(result.value.status,'available');
+  assert.ok((await it.next()).done);
 });

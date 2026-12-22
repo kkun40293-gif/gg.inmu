@@ -100,7 +100,7 @@ function counters() {
   }
   $('space').textContent='対象 '+fmt(space.total)+' 通り'+(checked>=space.total ? ' · '+fmt(Math.ceil(checked/space.total))+'周目' : '');
   $('reset').hidden=checked===0 || !!run;
-  display(progress.last || (space.width===5 ? 'ready' : 'wait'));
+  display(progress.last || ({4:'wait',5:'ready',6:'search'})[space.width]);
 }
 function status(kind,text,note='') {
   $('screen').dataset.mode=kind;
@@ -137,9 +137,10 @@ function select(nextMode, nextAdjacent, reset=false) {
   config();
   for (const b of $('modes').children) b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
   $('typeHint').textContent=(mode[1]==='c' ? '英数字' : '英字')+mode[0]+'文字';
-  $('adjacent').querySelector('[value="5"]').disabled=space.width===4;
+  for (const option of $('adjacent').options) option.disabled=Number(option.value)>space.width;
   $('adjacent').value=adjacent;
-  $('tiles').classList.toggle('four',space.width===4);
+  $('tiles').dataset.width=space.width;
+  $('name').placeholder='abcdef'.slice(0,space.width);
   counters();
   finish();
   if (running) begin();
