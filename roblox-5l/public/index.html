@@ -52,13 +52,14 @@
         </select></div>
       </div>
       <div class="speed">
-        <div class="caption"><label for="rate">検索速度</label><small>件 / 秒</small></div>
-        <div class="slider"><input type="range" id="rate" min="1" max="50" value="10"><input type="number" id="number" inputmode="numeric" min="1" max="50" value="10" aria-label="1秒あたりの目標件数"></div>
+        <div class="caption"><span>検索速度</span><button id="automatic" role="switch" aria-label="検索速度の自動調整" aria-checked="true">自動<span></span></button></div>
+        <div id="adaptive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6"/><circle cx="12" cy="14" r="1.5"/></svg><span>上限の95%</span></div>
+        <div id="manualSpeed" class="slider" hidden><input aria-label="検索速度（件/秒）" type="range" id="rate" min="1" max="50" value="10"><input type="number" id="number" inputmode="numeric" min="1" max="50" value="10" aria-label="1秒あたりの目標件数"></div>
       </div>
     </div>
     <div class="screen" id="screen" data-mode="idle">
       <div class="marks" aria-hidden="true"></div>
-      <div class="status"><i></i><span id="state" role="status">待機中</span></div>
+      <div class="status"><i></i><span id="state" role="status">待機中</span><span id="measured" hidden></span></div>
       <div class="board">
         <div class="wave" aria-hidden="true"></div>
         <div class="tiles" id="tiles" aria-hidden="true"><b>r</b><b>e</b><b>a</b><b>d</b><b>y</b></div>
@@ -92,7 +93,7 @@
   <div class="row"><h2 id="guideTitle">使い方</h2><button class="plain square dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button></div>
   <h3>自動で探す</h3><p>「検索を開始」を押すと、選んだ条件の中で重複なく調べます。検索中は直近で確認した名前を表示します。空きが見つかっても、全件を確認しても、停止するまで検索を繰り返します。件数は周回をまたいだ累計です。</p>
   <h3>検索タイプと隣接</h3><p>Lは英字のみ、Cは英字と数字の全組み合わせです。数字を含まない名前もCの対象です。隣接は、同じ文字が連続する最長の長さを指定します。2隣接なら aampg や abccx が対象で、aaabc は3隣接です。</p>
-  <h3>検索速度</h3><p>スライダーか数字の入力で、検索中も毎秒1〜50件の範囲で設定できます。複数の名前をまとめて照会します。通信状況やRobloxの制限によっては速度が下がります。</p>
+  <h3>検索速度</h3><p>自動では、Robloxが返す各APIのリクエスト上限の95%を目安に、残り枠に合わせて調整します。制限時は待機して自動で再開します。検索中の「件/秒」は、直近に判定が完了した名前の数から計算した実測値です。通信状況や空きの再確認で変動します。</p><p>「自動」をオフにすると、毎秒1〜50件の範囲で目標を設定できます。</p>
   <h3>途中で止める</h3><p>「検索を停止」を押すと止まり、続きから再開できます。検索中はこの画面を開いたままにしてください。スマホのスリープ中などは検索が中断することがあります。条件別の進捗と最新500件の空きは、このブラウザに保存されます。</p>
   <h3>判定について</h3><p>Robloxの登録用APIが有効と判定した名前だけを空きリストに追加します。年齢などの登録条件や確認後の変更によっては使えない場合があります。</p>
   <p>数字のユーザーIDや表示名は対象外です。個別チェックの結果は自動検索の件数に含みません。</p>

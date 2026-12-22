@@ -137,3 +137,15 @@ form .primary{width:100%}
 @media(max-width:360px){.select select{font-size:.76rem}.settings{column-gap:9px}.slider{gap:5px}}
 
 #toast{pointer-events:none;top:max(14px,env(safe-area-inset-top));bottom:auto;font-size:.91rem}
+#automatic{font-size:.84rem;gap:6px;color:var(--muted);height:36px;margin:-7px 0;padding:0 0 0 5px}
+#automatic span{width:34px;height:20px;border-radius:20px;background:#42474d;display:grid;align-items:center;padding:3px}
+#automatic span:after{content:"";width:14px;height:14px;background:white;border-radius:50%}
+#automatic[aria-checked=true]{color:var(--lime)}
+#automatic[aria-checked=true] span{background:var(--lime)}
+#automatic[aria-checked=true] span:after{background:#1a2517;justify-self:end}
+#adaptive{height:43px;display:flex;align-items:center;justify-content:center;gap:9px;color:var(--lime);border-radius:9px;background:#1c261b;border:1px solid #34462a;font-size:.94rem;font-weight:600}
+#measured{padding-left:12px;margin-left:3px;border-left:1px solid #66765c;line-height:1.2;letter-spacing:0;font-variant-numeric:tabular-nums}
+#manualSpeed:after{content:"件/秒";white-space:nowrap;font-size:.78rem;color:var(--muted)}
+#manualSpeed{gap:8px}
+@media(max-width:680px){#automatic{height:35px;font-size:.79rem;gap:4px}#adaptive{font-size:.875rem}.status{letter-spacing:.02em}}
+@media(max-width:400px){#automatic span{width:30px;height:18px}#automatic span:after{width:12px;height:12px}#manualSpeed{gap:4px}#number{width:37px}.speed .caption{font-size:.8rem}}

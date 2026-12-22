@@ -1,7 +1,8 @@
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {CheckError, createChecker} from './roblox.js';
+import {createChecker} from './roblox.js';
+import {CheckError} from './pacing.js';
 import {isName, isCursor} from './public/patterns.js';
 
 const assets = new Map([
@@ -54,7 +55,7 @@ export function makeServer(checker = createChecker()) {
       // Bound all outgoing traffic across the entire public service.
       const wait = (auto ? nextScan : nextCheck) - Date.now();
       if ((auto ? scanning : checking) || wait > 0) throw new CheckError('busy', Math.max(1, Math.ceil(wait/1000)));
-      if (auto) { scanning = true; nextScan = Date.now()+1000; }
+      if (auto) { scanning = true; nextScan = input.automatic === true ? 0 : Date.now()+1000; }
       else { checking = true; nextCheck = Date.now()+1300; }
       try {
         const result = auto ? await checker.scan(input,abort.signal)

@@ -1,36 +1,22 @@
-import {setTimeout as delay} from 'node:timers/promises';
-
 import {isName, isCursor, pattern} from './public/patterns.js';
-
-export class CheckError extends Error {
-  constructor(kind, retry = 0) {
-    super(kind);
-    this.retry = retry;
-  }
-}
-
-function retrySeconds(headers) {
-  const h = headers.get('retry-after');
-  const when = h && !/^\d+$/.test(h) ? Math.ceil((Date.parse(h) - Date.now())/1000) : Number(h);
-  return Math.max(1, when || Number(headers.get('x-ratelimit-reset')) || 60);
-}
+import {Pacer, CheckError} from './pacing.js';
 
 export function createChecker(request = fetch) {
-  let cooldown = 0;
+  const lookup=new Pacer(), validation=new Pacer();
   let singleUntil = 0;
 
-  async function call(url, init, signal) {
-    if (Date.now() < cooldown) throw new CheckError('limited', Math.ceil((cooldown-Date.now())/1000));
+  async function call(pacer, url, init, signal) {
     try {
-      const res = await request(url, {
-        ...init, redirect:'error', credentials:'omit',
-        headers:{accept:'application/json', ...init.headers},
-        signal:AbortSignal.any([signal, AbortSignal.timeout(9000)])
-      });
-      if (res.status === 429 || res.headers.get('x-ratelimit-remaining') === '0') {
-        const retry = retrySeconds(res.headers);
-        cooldown = Date.now() + retry*1000;
-        if (res.status === 429) throw new CheckError('limited', retry);
+      const ticket=await pacer.acquire(signal);
+      let res;
+      try {
+        res=await request(url,{
+          ...init, redirect:'error',credentials:'omit',
+          headers:{accept:'application/json', ...init.headers},
+          signal:AbortSignal.any([signal,AbortSignal.timeout(9000)])
+        });
+      } finally {
+        pacer.observe(ticket,res);
       }
       if (!res.ok) throw new CheckError('upstream');
       return await res.json();
@@ -47,7 +33,7 @@ export function createChecker(request = fetch) {
     url.search = new URLSearchParams({
       'request.username':name, 'request.context':'Signup', 'request.birthday':'2000-01-01'
     });
-    const data = await call(url, {}, signal);
+    const data = await call(validation, url, {}, signal);
     if (data?.errors) throw new CheckError('upstream');
     if (data?.code === 0) return 'available';
     if (data?.code === 1) return 'taken';
@@ -56,7 +42,7 @@ export function createChecker(request = fetch) {
   }
 
   async function takenNames(names, signal) {
-    const data = await call('https://users.roblox.com/v1/usernames/users', {
+    const data = await call(lookup, 'https://users.roblox.com/v1/usernames/users', {
       method:'POST', headers:{'content-type':'application/json'},
       body:JSON.stringify({usernames:names, excludeBannedUsers:false})
     }, signal);
@@ -71,41 +57,71 @@ export function createChecker(request = fetch) {
 
   async function scan(cursor, signal) {
     if (!isCursor(cursor)) throw new CheckError('input');
-    const {index, step, remaining, mode, adjacent, size} = cursor;
-    const {nameAt, total} = pattern(mode, adjacent);
-    const names = Array.from({length:Math.min(size, remaining)}, (_, i) => nameAt((index + i*step) % total));
-    let taken;
-    if (Date.now() >= singleUntil) {
-      try { taken = await takenNames(names, signal); }
-      catch (e) {
-        if (signal.aborted || e.message === 'limited') throw e;
-        singleUntil = Date.now() + 60000;
-      }
-    }
-    // Absence in the lookup is never evidence of availability. If lookup
-    // fails, fall back to a single actual validation rather than guess.
-    const result = {checked:0, taken:0, invalid:0, hits:[], last:null};
-    let validations = 0;
-    for (const name of names) {
-      let status = 'taken';
-      if (!taken?.has(name)) {
-        if (validations >= (taken ? 3 : 1)) break;
-        if (validations++ > 0) await delay(600, undefined, {signal});
-        try { status = await validate(name, signal); }
-        catch (e) {
-          if (!result.checked || signal.aborted) throw e;
-          // Commit the confirmed prefix only. Resume at the unverified name.
-          result.warning = e.message;
-          result.retry = e.retry || 0;
+    const {index, step, remaining, mode, adjacent, size}=cursor;
+    const {nameAt, total}=pattern(mode,adjacent);
+    const automatic=cursor.automatic===true;
+    const deadline=Date.now()+1200;
+    const result={checked:0,taken:0,invalid:0,hits:[],last:null};
+    const limit=Math.min(remaining,automatic ? size*10 : size);
+    const record=(name,status)=>{
+      if (status==='available') result.hits.push(name);
+      else result[status]++;
+      result.checked++;
+      result.last=name;
+    };
+    try {
+      // Return a bounded slice on each HTTP request. Never cross a cycle
+      // boundary or start a new lookup after the browser disconnects.
+      while (result.checked<limit) {
+        signal.throwIfAborted();
+        const n=Math.min(size,limit-result.checked);
+        const names=Array.from({length:n},(_,i)=>nameAt((index+(result.checked+i)*step)%total));
+        let taken;
+        if (Date.now()>=singleUntil) {
+          try { taken=await takenNames(names,signal); }
+          catch (e) {
+            if (signal.aborted || e.message==='limited') throw e;
+            singleUntil=Date.now()+60000;
+          }
+        }
+        if (!taken) {
+          record(names[0],await validate(names[0],signal));
           break;
         }
+
+        // Only validation can confirm availability. Limit outstanding work,
+        // pace every dispatch, and commit the contiguous verified prefix.
+        let i=0;
+        while (i<n) {
+          while (i<n && taken.has(names[i])) record(names[i++],'taken');
+          if (i===n) break;
+          const group=[];
+          let end=i;
+          while (end<n && group.length<4) {
+            if (!taken.has(names[end])) group.push(names[end]);
+            end++;
+          }
+          const answers=await Promise.allSettled(group.map(name=>validate(name,signal)));
+          let j=0;
+          while (i<end) {
+            const name=names[i++];
+            if (taken.has(name)) record(name,'taken');
+            else {
+              const reply=answers[j++];
+              if (reply.status==='rejected') throw reply.reason;
+              record(name,reply.value);
+            }
+          }
+          if (Date.now()>=deadline) return result;
+        }
+        if (!automatic || Date.now()+lookup.waitMs()>=deadline) break;
       }
-      if (status === 'available') result.hits.push(name);
-      else result[status]++;
-      result.last = name;
-      result.checked++;
+    } catch (e) {
+      if (!result.checked || signal.aborted) throw e;
+      result.warning=e instanceof CheckError ? e.message : 'upstream';
+      result.retry=e.retry || 0;
     }
     return result;
   }
-  return {validate, scan};
+  return {validate,scan};
 }

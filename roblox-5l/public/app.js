@@ -40,10 +40,33 @@ function fresh(total) {
 const pref = read('settings',{});
 let mode = MODES.includes(pref.mode) ? pref.mode : '5l';
 let adjacent = pattern(mode,pref.adjacent) ? pref.adjacent : 0;
+let automatic=pref.automatic!==false;
+let samples=[];
 let speed = 10, space, progress, run = null, timer, failures = 0;
 let hits = read('hits',[]);
 hits = Array.isArray(hits) ? hits.filter(r=>isName(r?.name) && Number.isFinite(r.at)).slice(0,MAX_SAVED) : [];
-function config() { save('settings',{mode, adjacent, speed}); }
+function config() { save('settings',{mode, adjacent, speed, automatic}); }
+function showSpeed() {
+  $('automatic').setAttribute('aria-checked',String(automatic));
+  $('adaptive').hidden=!automatic;
+  $('manualSpeed').hidden=automatic;
+  config();
+}
+$('automatic').onclick=()=>{
+  automatic=!automatic;
+  showSpeed();
+};
+showSpeed();
+
+function measure(checked) {
+  const now=performance.now();
+  samples.push({at:now,total:samples.at(-1).total+checked});
+  while (samples.length>2 && now-samples[1].at>=5000) samples.shift();
+  const rate=(samples.at(-1).total-samples[0].total)*1000/Math.max(1,now-samples[0].at);
+  $('measured').textContent=rate.toLocaleString('ja-JP',{maximumFractionDigits:1})+' 件/秒';
+  $('measured').hidden=false;
+}
+
 function setRate(n) {
   speed = Math.min(BATCH,Math.max(1,Math.round(Number(n)) || 1));
   $('rate').value = $('number').value = speed;
@@ -91,6 +114,7 @@ function controls() {
 function finish() {
   run?.abort();
   run=null;
+  $('measured').hidden=true;
   clearTimeout(timer);
   controls();
   status('idle',progress.last ? '停止中' : '待機中');
@@ -135,6 +159,7 @@ function waitFor(attempt, issue) {
   const limited = issue.error==='limited' || issue.error==='busy';
   const seconds=limited ? (issue.retry || 5) : Math.min(60, 5*2**Math.min(4,failures++));
   const info = issue.error==='limited' ? 'Robloxの利用制限' : issue.error==='busy' ? 'サーバーが混雑中です' : '判定を取得できませんでした';
+  $('measured').hidden=true;
   status('waiting','待機中',info+'。'+seconds+'秒後に再試行します。');
   timer=setTimeout(()=>scan(attempt),seconds*1000+100);
 }
@@ -147,11 +172,13 @@ async function scan(attempt) {
   const start=performance.now();
   status('running',progress.last ? '検索中 · 直近の確認' : '検索中');
   const {index,step,remaining}=progress;
+  const adaptive=automatic;
   let result;
   try {
-    result=await api('scan',{mode,adjacent,index,step,remaining,size:speed},attempt.signal);
+    result=await api('scan',{mode,adjacent,index,step,remaining,size:adaptive ? BATCH : speed,automatic:adaptive},attempt.signal);
   } catch (e) { return waitFor(attempt,e); }
   if (attempt!==run) return;
+  measure(result.checked);
   progress.index=(index+step*result.checked)%space.total;
   progress.remaining-=result.checked;
   progress.taken+=result.taken;
@@ -162,16 +189,17 @@ async function scan(attempt) {
   counters();
   if (result.hits.length) {
     saveHits(result.hits,result.at);
-    toast('空きを発見 · '+result.hits.join(' / '));
+    toast(result.hits.length>2 ? '空きを'+result.hits.length+'件発見' : '空きを発見 · '+result.hits.join(' / '));
   }
   if (result.warning) return waitFor(attempt,{error:result.warning,retry:result.retry});
   failures=0;
   status('running','検索中 · 直近の確認');
-  timer=setTimeout(()=>scan(attempt),Math.max(0,1050-(performance.now()-start)));
+  timer=setTimeout(()=>scan(attempt),automatic ? 0 : Math.max(0,1050-(performance.now()-start)));
 }
 function begin() {
   if (run) return;
   run=new AbortController();
+  samples=[{at:performance.now(),total:0}];
   failures=0;
   controls();
   try { sessionStorage.setItem(key+'run','1'); } catch {}
