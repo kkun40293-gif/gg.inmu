@@ -88,3 +88,21 @@ test('Rate-limited validation commits a confirmed prefix only; no extra batch af
   assert.deepEqual(r.hits,['bbbb']);
   assert.equal(calls,2);
 });
+test('An unexpected 429 cuts the dispatch rate in half and recovers in steps after a clean minute',async()=>{
+  let now=0;
+  const clock=new Pacer(()=>now);
+  const id=await clock.acquire(signal);
+  assert.throws(()=>clock.observe(id,new Response(null,{status:429,headers:{...budget(450,54),'retry-after':'54'}})));
+  assert.equal(clock.waitMs(),54000);
+  now+=54000;
+  clock.observe(await clock.acquire(signal),ok(499,60));
+  assert.equal(clock.waitMs(),254);
+  now+=60000;
+  clock.observe(await clock.acquire(signal),ok(499,60));
+  assert.equal(clock.waitMs(),212);
+  for(let i=0;i<5;i++){
+    now+=60000;
+    clock.observe(await clock.acquire(signal),ok(499,60));
+  }
+  assert.equal(clock.waitMs(),127);
+});

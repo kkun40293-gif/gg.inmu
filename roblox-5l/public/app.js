@@ -159,9 +159,23 @@ function waitFor(attempt, issue) {
   const limited = issue.error==='limited' || issue.error==='busy';
   const seconds=limited ? (issue.retry || 5) : Math.min(60, 5*2**Math.min(4,failures++));
   const info = issue.error==='limited' ? 'Robloxの利用制限' : issue.error==='busy' ? 'サーバーが混雑中です' : '判定を取得できませんでした';
-  $('measured').hidden=true;
-  status('waiting','待機中',info+'。'+seconds+'秒後に再試行します。');
-  timer=setTimeout(()=>scan(attempt),seconds*1000+100);
+  const resumeAt=Date.now()+seconds*1000;
+  const measurement=$('measured');
+  if (!measurement.hidden && !measurement.textContent.startsWith('直前 ')) {
+    measurement.textContent='直前 '+measurement.textContent;
+  }
+  function countdown() {
+    if (attempt!==run) return;
+    const left=resumeAt-Date.now();
+    if (left<=0) {
+      measurement.hidden=true;
+      scan(attempt);
+      return;
+    }
+    status('waiting','待機中',info+'。'+Math.ceil(left/1000)+'秒後に再試行します。');
+    timer=setTimeout(countdown,Math.min(1000,left+50));
+  }
+  countdown();
 }
 async function scan(attempt) {
   if (attempt!==run) return;

@@ -45,6 +45,8 @@ export class Pacer {
     this.interval=FALLBACK;
     this.inFlight=0;
     this.failures=0;
+    this.factor=1;
+    this.recoverAt=0;
     this.sequence=0;
     this.latest=0;
   }
@@ -52,7 +54,7 @@ export class Pacer {
     const now=this.now();
     const until=this.resetAt-now;
     const byQuota=until>0 ? (this.left<=0 ? until : Math.ceil((this.resetAt-this.last)/this.left)-(now-this.last)) : 0;
-    return Math.max(0,this.blockedUntil-now,this.interval-(now-this.last),byQuota);
+    return Math.max(0,this.blockedUntil-now,Math.ceil(this.interval/this.factor)-(now-this.last),byQuota);
   }
   async acquire(signal) {
     for (;;) {
@@ -75,9 +77,17 @@ export class Pacer {
     const {interval,reserve,reset,remaining}=policy(response.headers);
     if (response.status===429) {
       const retry=retryDelay(response.headers,now,this.failures++);
+      // Quotas can be shared or tighter than the published policy. Back off
+      // once per cooldown, even if several in-flight responses return 429.
+      if (now>=this.blockedUntil) this.factor=Math.max(1/16,this.factor/2);
       this.blockedUntil=Math.max(this.blockedUntil,now+retry*1000);
+      this.recoverAt=this.blockedUntil+60000;
     } else if (response.ok && now>=this.blockedUntil) {
       this.failures=0;
+      if (this.factor<1 && now>=this.recoverAt) {
+        this.factor=Math.min(1,Math.round((this.factor+0.1)*1000)/1000);
+        this.recoverAt=now+60000;
+      }
     }
     if (remaining===0 && response.status!==429)
       this.blockedUntil=Math.max(this.blockedUntil,now+1000*Math.max(1,reset??60));
